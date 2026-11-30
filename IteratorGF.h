@@ -1,23 +1,34 @@
 #pragma once
-#include "GameField.h"
+#include <cstddef>
+#include <iterator>
 
 class GameField;
+class Unit;
 
 class IteratorGF {
+public:
+    using iterator_category = std::forward_iterator_tag;
+    using value_type = Unit;
+    using difference_type = std::ptrdiff_t;
+    using pointer = Unit*;
+    using reference = Unit&;
 
 private:
+    GameField& field;
+    int x;
+    int y;
 
-	GameField& field;
-	int x;
-	int y;
-
-	void findNext();
+    void advanceToNext();
 
 public:
+    IteratorGF(GameField& f, int startX, int startY);
 
-	IteratorGF(GameField& f, size_t startX, size_t startY);
+    Unit& operator*() const;
+    Unit* operator->() const;
 
-	bool operator==(const IteratorGF& other) const;
-	IteratorGF& operator++();
-	Unit& operator*() const;
+    IteratorGF& operator++();
+    IteratorGF operator++(int);
+
+    bool operator==(const IteratorGF& other) const;
+    bool operator!=(const IteratorGF& other) const;
 };

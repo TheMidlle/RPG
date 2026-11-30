@@ -23,7 +23,7 @@ void Health::increaseHealth(int h) {
 
 }
 
-bool Health::isZero() { return (value > 0) ? true : false; }
+
 
 
 

@@ -17,7 +17,6 @@ public:
 
 	void increaseHealth(int h);
 
-	bool isZero();
 
 };
 
