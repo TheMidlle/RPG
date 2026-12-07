@@ -1,15 +1,16 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <vector>
 #include <windows.h>
 
 #include "GameField.h"
 #include "IteratorGF.h"
 #include "Factories.h"
 #include "Base.h"
+#include "Terrain.h"
 #include "TerrainMap.h"
-#include "NeutralObject.h"
-#include "GameController.h"
+#include "GameFacade.h"
 
 namespace {
     void generateMapLayout(TerrainMap& map) {
@@ -53,20 +54,11 @@ namespace {
         map.setTerrain(18, 6, std::make_unique<Pole>());
         map.setTerrain(18, 7, std::make_unique<Pole>());
     }
-}
 
-void printUnitsOnField(GameField& field, const std::string& fieldName) {
-    std::cout << "--- Содержимое поля: " << fieldName << " (Всего юнитов: " << field.getCountUnits() << ") ---\n";
-    if (field.isClear()) {
-        std::cout << "[Поле пустое]\n";
-        return;
-    }
-
-    for (const Unit& unit : field) {
-        std::cout << "  - Юнит: " << unit.getRole()
-            << " | HP: " << unit.getUnitHealth()
-            << " | Бонус атаки: +" << unit.getTempAttackBoost()
-            << " | Координаты: (" << unit.getX() << ", " << unit.getY() << ")\n";
+    void runLoggedCommand(GameFacade& facade, const std::string& cmd) {
+        std::cout << "\n> [ВВОД] " << cmd << "\n";
+        std::string res = facade.processInput(cmd);
+        std::cout << "[ВЫВОД]\n" << res << "\n";
     }
 }
 
@@ -74,117 +66,58 @@ int main() {
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
 
-    HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
-    DWORD dwMode = 0;
-    if (hOut != INVALID_HANDLE_VALUE && GetConsoleMode(hOut, &dwMode)) {
-        SetConsoleMode(hOut, dwMode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
-    }
-
     constexpr int MAP_W = 24;
     constexpr int MAP_H = 14;
 
-    AnimalFactory animalFactory;
-    HumanFactory humanFactory;
-    UndeadFactory undeadFactory;
-
-    Base humanBase(1, 1, 100, 5, 5, 25, ResourceType::Gold, 10);
+    Base base(1, 1, 100, 10, 5, 100, ResourceType::Gold, 10);
     GameField field(MAP_W, MAP_H, 16);
     TerrainMap terrainMap(MAP_W, MAP_H);
-
     generateMapLayout(terrainMap);
 
-    GameController controller(humanBase, field, terrainMap);
+    int woodPool = 150;
+    GameFacade facade(field, base, terrainMap, woodPool);
 
-    auto chest1 = std::make_shared<TreasureChest>(6, 6, 20, &humanBase);
-    auto chest2 = std::make_shared<TreasureChest>(18, 6, 15, &humanBase);
-    auto trap1 = std::make_shared<Trap>(7, 4, 1);
-    auto trap2 = std::make_shared<Trap>(17, 5, 1);
-    auto altar1 = std::make_shared<Altar>(10, 6);
-    auto source1 = std::make_shared<EnergySource>(15, 6, 10);
+    std::cout << "=== СЦЕНАРИЙ 1: Создание юнитов и статистика ===\n";
+    runLoggedCommand(facade, "create unit swordsman at 2,2");
+    runLoggedCommand(facade, "create unit wolf at 2,6");
+    runLoggedCommand(facade, "create unit zombie at 2,8");
+    runLoggedCommand(facade, "stats");
 
-    controller.addNeutralObject(chest1);
-    controller.addNeutralObject(chest2);
-    controller.addNeutralObject(trap1);
-    controller.addNeutralObject(trap2);
-    controller.addNeutralObject(altar1);
-    controller.addNeutralObject(source1);
+    std::cout << "\n=== СЦЕНАРИЙ 2: Перемещение и атака ===\n";
+    runLoggedCommand(facade, "move unit 1 to 3,3");
+    runLoggedCommand(facade, "move unit 2 to 3,4");
+    runLoggedCommand(facade, "attack unit 1 target 2");
+    runLoggedCommand(facade, "stats units");
 
-    std::cout << "\n========================================\n";
-    std::cout << "СЦЕНАРИЙ 1: Генерация карты, база и спавн юнитов\n";
-    std::cout << "========================================\n";
-    Unit* swordsman = controller.spawnUnitAt(humanFactory, UnitRole::Swordsman, 2, 2);
-    Unit* wolf = controller.spawnUnitAt(animalFactory, UnitRole::Wolf, 2, 6);
-    Unit* zombie = controller.spawnUnitAt(undeadFactory, UnitRole::Zombie, 2, 8);
-    controller.spawnUnitAt(humanFactory, UnitRole::Archer, 2, 10);
+    std::cout << "\n=== СЦЕНАРИЙ 3: Постройка, исследование и производство ===\n";
+    runLoggedCommand(facade, "build barracks at 4,4");
+    runLoggedCommand(facade, "research attack_upgrade");
+    runLoggedCommand(facade, "produce archer in 1");
+    runLoggedCommand(facade, "stats buildings");
 
-    controller.renderMap("Стартовая карта (24x14)", true);
-    printUnitsOnField(field, "После Сценария 1");
+    std::cout << "\n=== СЦЕНАРИЙ 4: Сбор и распределение ресурсов ===\n";
+    runLoggedCommand(facade, "collect unit 1 from 1");
+    runLoggedCommand(facade, "distribute wood to barracks 50");
+    runLoggedCommand(facade, "stats resources");
 
-    std::cout << "\n========================================\n";
-    std::cout << "СЦЕНАРИЙ 2: Перемещение по лесу, реке, болотам и полю\n";
-    std::cout << "========================================\n";
-    if (wolf) {
-        controller.moveUnitWithTerrainCheck(2, 6, 3, 5);
-        controller.moveUnitWithTerrainCheck(3, 5, 10, 5, false);
-        controller.moveUnitWithTerrainCheck(10, 5, 12, 5);
+    std::cout << "\n=== ПРОВЕРКА ОШИБОК ===\n";
+    runLoggedCommand(facade, "unknown command 123");
+    runLoggedCommand(facade, "move unit abc to 1,1");
+    runLoggedCommand(facade, "create unit swordsman at 3,3");
+    runLoggedCommand(facade, "distribute wood to barracks 99999");
+
+    std::cout << "\n=== ИНТЕРАКТИВНЫЙ РЕЖИМ (введите 'help' или 'exit') ===\n";
+    std::string line;
+    while (std::cout << "\n> " && std::getline(std::cin, line)) {
+        if (line == "exit" || line == "quit") {
+            break;
+        }
+        if (line.empty()) {
+            continue;
+        }
+        std::string output = facade.processInput(line);
+        std::cout << output << "\n";
     }
-
-    if (swordsman) {
-        controller.moveUnitWithTerrainCheck(2, 2, 4, 3);
-        controller.moveUnitWithTerrainCheck(4, 3, 10, 6, false);
-        controller.moveUnitWithTerrainCheck(10, 6, 13, 6);
-        controller.moveUnitWithTerrainCheck(13, 6, 15, 6);
-    }
-    if (zombie) {
-        controller.moveUnitWithTerrainCheck(2, 8, 8, 8, false);
-        controller.moveUnitWithTerrainCheck(8, 8, 16, 8);
-    }
-
-    controller.renderMap("После перемещений по ландшафту");
-
-    std::cout << "\n========================================\n";
-    std::cout << "СЦЕНАРИЙ 3: Нейтральные объекты и операторы\n";
-    std::cout << "========================================\n";
-    if (swordsman) {
-        *swordsman / *source1;
-
-        controller.moveUnitWithTerrainCheck(15, 6, 13, 6, false);
-        controller.moveUnitWithTerrainCheck(13, 6, 10, 6, false);
-        *swordsman** altar1;
-
-        controller.moveUnitWithTerrainCheck(10, 6, 6, 6, false);
-        *swordsman + *chest1;
-
-        controller.spawnUnitAt(humanFactory, UnitRole::Archer, 2, 10);
-    }
-
-    if (wolf) {
-        controller.moveUnitWithTerrainCheck(10, 5, 7, 4, false);
-        *wolf - *trap1;
-    }
-
-    std::cout << "\n========================================\n";
-    std::cout << "СЦЕНАРИЙ 4: Уничтожение юнита и Observer\n";
-    std::cout << "========================================\n";
-    if (wolf) {
-        std::cout << "Активных юнитов на базе до уничтожения: " << humanBase.getActiveUnitsCount() << "\n";
-        wolf->takeDamage(100);
-        field.removeUnit(wolf->getX(), wolf->getY());
-        std::cout << "Активных юнитов на базе после уничтожения: " << humanBase.getActiveUnitsCount() << "\n";
-    }
-
-    std::cout << "\n========================================\n";
-    std::cout << "ПРОВЕРКА ССЫЛОК / ВЛАДЕНИЯ\n";
-    std::cout << "========================================\n";
-    if (swordsman) {
-        Unit* aliasPtr = swordsman;
-        aliasPtr->addTempAttackBoost(3);
-        std::cout << "Бонус атаки через исходный указатель: +" << swordsman->getTempAttackBoost()
-            << ", через aliasPtr: +" << aliasPtr->getTempAttackBoost() << "\n";
-    }
-
-    controller.renderMap("Итоговое состояние карты (24x14)", true);
-    printUnitsOnField(field, "Итоговый список юнитов");
 
     return 0;
 }

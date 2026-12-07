@@ -1,3 +1,4 @@
+#include "IteratorGF.h"
 #include "Base.h"
 #include <algorithm>
 
@@ -11,7 +12,7 @@ Base::Base(int x, int y, int hp, int maxU, int def, int res,
 Base::~Base() {
     for (Unit* u : activeUnits) {
         if (u) {
-            u->detachObserver();
+            u->detachObserver(this);
         }
     }
 }
@@ -32,6 +33,18 @@ Unit* Base::createUnit(GameField& field, UnitFactory& factory, UnitRole role, in
         return nullptr;
     }
 
+    if (x < 0 || y < 0 || x >= field.getWidth() || y >= field.getHeight()) {
+        std::cout << "[Base] Некорректные координаты (" << x << ", " << y << "). Создание отменено.\n";
+        return nullptr;
+    }
+
+    for (const Unit& u : field) {
+        if (u.getX() == x && u.getY() == y) {
+            std::cout << "[Base] Клетка (" << x << ", " << y << ") уже занята. Создание отменено.\n";
+            return nullptr;
+        }
+    }
+
     auto created = factory.createUnit(role, x, y);
     if (!created) {
         return nullptr;
@@ -41,13 +54,14 @@ Unit* Base::createUnit(GameField& field, UnitFactory& factory, UnitRole role, in
     rawPtr->attachObserver(this);
 
     if (!field.addUnit(std::move(created))) {
-        rawPtr->detachObserver();
+        rawPtr->detachObserver(this);
         return nullptr;
     }
 
     resources -= unitCost;
     activeUnits.push_back(rawPtr);
-    std::cout << "[Base] Создан юнит " << rawPtr->getRole()
+
+    std::cout << "[Base] [Created] Создан юнит " << rawPtr->getRole()
         << " в (" << x << ", " << y << "). Потрачено " << unitCost
         << " (" << resourceTypeName(resourceType) << "), осталось: " << resources
         << ". Активных: " << activeUnits.size() << "/" << maxUnits << "\n";
@@ -59,7 +73,7 @@ bool Base::removeUnit(Unit* unit) {
     auto it = std::find(activeUnits.begin(), activeUnits.end(), unit);
     if (it == activeUnits.end()) return false;
 
-    unit->detachObserver();
+    unit->detachObserver(this);
     activeUnits.erase(it);
     return true;
 }
@@ -68,7 +82,7 @@ void Base::onUnitDestroyed(Unit* unit) {
     if (!unit) return;
     auto it = std::find(activeUnits.begin(), activeUnits.end(), unit);
     if (it != activeUnits.end()) {
-        unit->detachObserver();
+        unit->detachObserver(this);
         activeUnits.erase(it);
         std::cout << "[Base] Юнит " << unit->getRole()
             << " уничтожен. Осталось активных: "

@@ -1,5 +1,6 @@
 #include "TerrainMap.h"
 #include "Terrain.h"
+#include "TerrainProxy.h"
 
 TerrainMap::TerrainMap(int w, int h) : width(w), height(h) {
     if (w < 0 || h < 0) {

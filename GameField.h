@@ -1,13 +1,12 @@
 #pragma once
 #include <iostream>
-#include <vector> 
+#include <vector>
 #include <memory>
 #include <stdexcept>
 #include "Unit.h"
 #include "Factories.h"
 
 class IteratorGF;
-class ConstIteratorGF;
 
 class GameField {
 private:
@@ -49,7 +48,4 @@ public:
 
     IteratorGF begin();
     IteratorGF end();
-
-    ConstIteratorGF begin() const;
-    ConstIteratorGF end() const;
 };

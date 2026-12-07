@@ -9,6 +9,9 @@
 
 class Unit : public IObservable {
 private:
+    static int nextId;
+    int id;
+
     Health health;
     Armor armor;
     Attack attack;
@@ -18,9 +21,8 @@ private:
     int tempAttackBoost = 0;
 
 public:
-    IObserver* observer = nullptr;
-
     Unit(int health, int armor, int attack, int startX, int startY);
+    Unit(const Unit& other);
     virtual ~Unit() = default;
 
     virtual std::unique_ptr<Unit> clone() const = 0;
@@ -35,11 +37,12 @@ public:
     int getTotalAttack() const;
 
     bool isAlive() const;
+    int getId() const;
     int getX() const;
     int getY() const;
     int getUnitHealth() const;
 
     void attachObserver(IObserver* obs);
-    void detachObserver();
+    void detachObserver(IObserver* obs);
     void notifyDestroyed();
 };

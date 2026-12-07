@@ -1,6 +1,7 @@
 #include "NeutralObject.h"
 #include "Unit.h"
 #include "Units_Type.h"
+#include "Base.h"
 #include <iostream>
 
 NeutralObject::NeutralObject(int posX, int posY, std::shared_ptr<IInteractionStrategy> strat)
@@ -34,6 +35,15 @@ TreasureChest::TreasureChest(int posX, int posY, int resources, Base* base)
 
 std::string TreasureChest::getName() const {
     return "TreasureChest";
+}
+
+void TreasureChest::interact(Unit& unit) {
+    if (collected) {
+        std::cout << "[TreasureChest @ (" << x << "," << y << ")] Уже собран, повторно награда не выдаётся\n";
+        return;
+    }
+    collected = true;
+    NeutralObject::interact(unit);
 }
 
 Trap::Trap(int posX, int posY, int damage)
@@ -76,6 +86,15 @@ EnergySource::EnergySource(int posX, int posY, int healAmount)
 
 std::string EnergySource::getName() const {
     return "EnergySource";
+}
+
+void EnergySource::interact(Unit& unit) {
+    if (used) {
+        std::cout << "[EnergySource @ (" << x << "," << y << ")] Энергия уже исчерпана\n";
+        return;
+    }
+    used = true;
+    NeutralObject::interact(unit);
 }
 
 Unit& operator+(Unit& unit, TreasureChest& chest) {

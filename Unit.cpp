@@ -3,8 +3,21 @@
 #include "Unit.h"
 #include "IObserver.h"
 
+int Unit::nextId = 1;
+
 Unit::Unit(int health, int armor, int attack, int startX, int startY)
-    : health(health), armor(armor), attack(attack), x(startX), y(startY) {
+    : id(nextId++), health(health), armor(armor), attack(attack), x(startX), y(startY) {
+}
+
+Unit::Unit(const Unit& other)
+    : IObservable(),
+    id(nextId++),
+    health(other.health),
+    armor(other.armor),
+    attack(other.attack),
+    x(other.x),
+    y(other.y),
+    tempAttackBoost(other.tempAttackBoost) {
 }
 
 void Unit::move(int newX, int newY) {
@@ -13,16 +26,19 @@ void Unit::move(int newX, int newY) {
 }
 
 void Unit::takeDamage(int damage) {
+    if (damage < 0) {
+        return;
+    }
+
     int before = health.getHealth();
-    health.decreaseHealth(attack.calculateDamage(armor, damage));
+    int reducedDamage = armor.reduceDamage(damage);
+    health.decreaseHealth(reducedDamage);
+
     int after = health.getHealth();
     int actualLoss = std::max(0, before - after);
 
     if (actualLoss > 0) {
         notifyDamaged(this, actualLoss);
-        if (observer && observer != nullptr) {
-            // Если observer не был подписан через subscribe, не дублируем лишний раз
-        }
     }
 
     if (after == 0) {
@@ -49,19 +65,20 @@ int Unit::getTotalAttack() const {
 }
 
 bool Unit::isAlive() const { return health.getHealth() != 0; }
-int Unit::getUnitHealth() const { return health.getHealth(); }
+int Unit::getId() const { return id; }
 int Unit::getX() const { return x; }
 int Unit::getY() const { return y; }
+int Unit::getUnitHealth() const { return health.getHealth(); }
 
 void Unit::attachObserver(IObserver* obs) {
-    observer = obs;
-    subscribe(obs);
+    if (obs) {
+        subscribe(obs);
+    }
 }
 
-void Unit::detachObserver() {
-    if (observer) {
-        unsubscribe(observer);
-        observer = nullptr;
+void Unit::detachObserver(IObserver* obs) {
+    if (obs) {
+        unsubscribe(obs);
     }
 }
 

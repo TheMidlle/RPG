@@ -27,9 +27,13 @@ public:
 };
 
 class TreasureChest : public NeutralObject {
+private:
+    bool collected = false;
+
 public:
     TreasureChest(int posX, int posY, int resources = 25, Base* base = nullptr);
     std::string getName() const override;
+    void interact(Unit& unit) override;
 };
 
 class Trap : public NeutralObject {
@@ -49,9 +53,13 @@ private:
 };
 
 class EnergySource : public NeutralObject {
+private:
+    bool used = false;
+
 public:
     EnergySource(int posX, int posY, int healAmount = 20);
     std::string getName() const override;
+    void interact(Unit& unit) override;
 };
 
 Unit& operator+(Unit& unit, TreasureChest& chest);
