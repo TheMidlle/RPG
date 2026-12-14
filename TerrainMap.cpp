@@ -16,9 +16,21 @@ TerrainMap::TerrainMap(int w, int h) : width(w), height(h) {
     }
 }
 
+void TerrainMap::setLogger(std::shared_ptr<ILogger> logger) {
+    logger_ = std::move(logger);
+}
+
 void TerrainMap::setTerrain(int x, int y, std::unique_ptr<Terrain> terrain) {
     if (!isValidCoord(x, y) || !terrain) return;
+    std::string newName = terrain->getName();
     grid[y][x] = std::move(terrain);
+    if (logger_) {
+        logger_->log(LogEvent(
+            LogLevel::INFO,
+            "ENV",
+            "Terrain changed at (" + std::to_string(x) + "," + std::to_string(y) + ") to " + newName
+        ));
+    }
 }
 
 TerrainProxy TerrainMap::getTerrainAt(int x, int y, bool enableLogging) const {

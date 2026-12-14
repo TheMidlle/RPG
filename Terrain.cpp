@@ -81,6 +81,7 @@ std::string Swamp::getName() const {
 }
 
 bool Swamp::isPassable(const Unit* unit) const {
+
     (void)unit;
     return true;
 }

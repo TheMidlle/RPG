@@ -2,6 +2,9 @@
 #include "IObserver.h"
 #include "GameField.h"
 #include "Factories.h"
+#include "ILogger.h"
+#include <memory>
+#include <ostream>
 #include <vector>
 #include <string>
 #include <iostream>
@@ -32,11 +35,14 @@ private:
     int unitCost;
 
     std::vector<Unit*> activeUnits;
+    std::shared_ptr<ILogger> logger_;
 
 public:
     Base(int x, int y, int hp, int maxU, int def, int res,
         ResourceType resType = ResourceType::Gold, int costPerUnit = 10);
     ~Base() override;
+
+    void setLogger(std::shared_ptr<ILogger> logger);
 
     bool canCreateUnit() const;
     Unit* createUnit(GameField& field, UnitFactory& factory, UnitRole role, int x, int y);
@@ -57,4 +63,8 @@ public:
     int getUnitCost() const;
     int getX() const;
     int getY() const;
+
+    static Base parse(const std::string& line);
 };
+
+std::ostream& operator<<(std::ostream& os, const Base& base);

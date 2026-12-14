@@ -3,15 +3,26 @@
 #include "Units_Type.h"
 #include "Base.h"
 #include <iostream>
+#include <sstream>
+#include <stdexcept>
 
 NeutralObject::NeutralObject(int posX, int posY, std::shared_ptr<IInteractionStrategy> strat)
     : x(posX), y(posY), strategy(std::move(strat)) {
+}
+
+void NeutralObject::setLogger(std::shared_ptr<ILogger> logger) {
+    logger_ = std::move(logger);
 }
 
 void NeutralObject::interact(Unit& unit) {
     if (!strategy) {
         std::cout << "[NeutralObject:" << getName() << " @ (" << x << "," << y << ")] Нет стратегии\n";
         return;
+    }
+    if (logger_) {
+        std::ostringstream msg;
+        msg << *this << " activated by " << unit;
+        logger_->log(LogEvent(LogLevel::INFO, "ENV", msg.str()));
     }
     std::cout << "[NeutralObject:" << getName() << " @ (" << x << "," << y << ")] Взаимодействие с "
         << unit.getRole() << "\n";
@@ -28,6 +39,19 @@ std::shared_ptr<IInteractionStrategy> NeutralObject::getStrategy() const {
 
 int NeutralObject::getX() const { return x; }
 int NeutralObject::getY() const { return y; }
+
+std::string NeutralObject::parseInfo(const std::string& line) {
+    if (line.rfind("NeutralObject[", 0) != 0 || line.back() != ']') {
+        throw std::invalid_argument("Ошибка разбора строки NeutralObject: " + line);
+    }
+    return line.substr(14, line.size() - 15);
+}
+
+std::ostream& operator<<(std::ostream& os, const NeutralObject& obj) {
+    os << "NeutralObject[name=" << obj.getName()
+        << ",pos=(" << obj.getX() << "," << obj.getY() << ")]";
+    return os;
+}
 
 TreasureChest::TreasureChest(int posX, int posY, int resources, Base* base)
     : NeutralObject(posX, posY, std::make_shared<ResourceStrategy>(resources, base)) {

@@ -4,12 +4,14 @@
 #include <stdexcept>
 #include "Terrain.h"
 #include "TerrainProxy.h"
+#include "ILogger.h"
 
 class TerrainMap {
 private:
     int width = 0;
     int height = 0;
     std::vector<std::vector<std::unique_ptr<Terrain>>> grid;
+    std::shared_ptr<ILogger> logger_;
 
     bool isValidCoord(int x, int y) const {
         return x >= 0 && x < width && y >= 0 && y < height;
@@ -18,6 +20,7 @@ private:
 public:
     TerrainMap(int w, int h);
 
+    void setLogger(std::shared_ptr<ILogger> logger);
     void setTerrain(int x, int y, std::unique_ptr<Terrain> terrain);
     TerrainProxy getTerrainAt(int x, int y, bool enableLogging = true) const;
     const Terrain* getRawTerrainAt(int x, int y) const;

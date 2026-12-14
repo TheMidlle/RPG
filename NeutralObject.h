@@ -1,7 +1,9 @@
 #pragma once
 #include <memory>
+#include <ostream>
 #include <string>
 #include "InteractionStrategy.h"
+#include "ILogger.h"
 
 class Unit;
 class Base;
@@ -11,10 +13,13 @@ protected:
     int x = 0;
     int y = 0;
     std::shared_ptr<IInteractionStrategy> strategy;
+    std::shared_ptr<ILogger> logger_;
 
 public:
     NeutralObject(int posX, int posY, std::shared_ptr<IInteractionStrategy> strat);
     virtual ~NeutralObject() = default;
+
+    void setLogger(std::shared_ptr<ILogger> logger);
 
     virtual std::string getName() const = 0;
     virtual void interact(Unit& unit);
@@ -24,7 +29,11 @@ public:
 
     int getX() const;
     int getY() const;
+
+    static std::string parseInfo(const std::string& line);
 };
+
+std::ostream& operator<<(std::ostream& os, const NeutralObject& obj);
 
 class TreasureChest : public NeutralObject {
 private:

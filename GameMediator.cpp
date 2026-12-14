@@ -8,6 +8,7 @@
 #include "Factories.h"
 #include <algorithm>
 #include <cctype>
+#include <exception>
 #include <sstream>
 
 namespace {
@@ -50,10 +51,12 @@ namespace {
         if (t == "den") return "animal";
         return "";
     }
-} // namespace
+}
 
-GameMediator::GameMediator(GameField& field, Base& base, TerrainMap& terrainMap, int& woodPool)
-    : field_(field), base_(base), terrainMap_(terrainMap), woodPool_(woodPool) {
+GameMediator::GameMediator(GameField& field, Base& base, TerrainMap& terrainMap, int& woodPool,
+    std::shared_ptr<LoggingProxy> logger)
+    : field_(field), base_(base), terrainMap_(terrainMap), woodPool_(woodPool),
+    logger_(std::move(logger)) {
 }
 
 std::string GameMediator::createUnit(const std::string& role, int x, int y) {
@@ -146,6 +149,18 @@ std::string GameMediator::attack(int attackerId, int targetId) {
     int afterHp = target->getUnitHealth();
     int dealt = std::max(0, beforeHp - afterHp);
 
+    if (logger_) {
+        std::ostringstream cmsg;
+        cmsg << attacker->getRole() << " (ID=" << attackerId << ") deals " << dealt
+            << " damage to " << target->getRole() << " (ID=" << targetId
+            << "), target HP: " << afterHp;
+        logger_->log(LogEvent(
+            afterHp == 0 ? LogLevel::ALERT : LogLevel::INFO,
+            "COMBAT",
+            cmsg.str()
+        ));
+    }
+
     std::ostringstream out;
     out << "Юнит ID=" << attackerId << " атаковал ID=" << targetId
         << " (урон: " << dealt << ", осталось HP: " << afterHp << ")";
@@ -168,6 +183,16 @@ std::string GameMediator::collectResource(int unitId, int sourceId) {
 
     int gained = 20;
     woodPool_ += gained;
+
+    if (logger_) {
+        logger_->log(LogEvent(
+            LogLevel::INFO,
+            "UNIT:" + unit->getRole(),
+            unit->getRole() + " (ID=" + std::to_string(unitId) + ") gathered +" +
+            std::to_string(gained) + " wood from source #" + std::to_string(sourceId)
+        ));
+    }
+
     return "Юнит ID=" + std::to_string(unitId) + " собрал +" + std::to_string(gained) +
         " дерева (источник #" + std::to_string(sourceId) + ", всего дерева: " +
         std::to_string(woodPool_) + ")";
@@ -214,6 +239,15 @@ std::string GameMediator::buildBuilding(const std::string& buildingType, int x, 
     b.level = 1;
     buildings_.push_back(b);
 
+    if (logger_) {
+        logger_->log(LogEvent(
+            LogLevel::INFO,
+            "BASE",
+            "Built " + t + " (ID=" + std::to_string(b.id) + ") at (" +
+            std::to_string(x) + "," + std::to_string(y) + ")"
+        ));
+    }
+
     return "Построено здание " + t + " (ID=" + std::to_string(b.id) +
         ") в (" + std::to_string(x) + "," + std::to_string(y) +
         "), остаток дерева: " + std::to_string(woodPool_);
@@ -239,6 +273,14 @@ std::string GameMediator::research(const std::string& upgradeName) {
 
     for (Unit& unit : field_) {
         unit.addTempAttackBoost(2);
+    }
+
+    if (logger_) {
+        logger_->log(LogEvent(
+            LogLevel::INFO,
+            "BASE",
+            "Research '" + u + "' completed (+2 attack)"
+        ));
     }
 
     return "Исследовано attack_upgrade (+2 к атаке), остаток дерева: " + std::to_string(woodPool_);
@@ -355,11 +397,37 @@ std::string GameMediator::getStats(const std::string& scope) const {
             for (int x = 0; x < field_.getWidth(); ++x) {
                 const Unit* u = field_.getUnit(x, y);
                 if (u) {
-                    out << "  - ID=" << u->getId() << " " << u->getRole() << " в ("
-                        << u->getX() << "," << u->getY() << "), HP=" << u->getUnitHealth() << "\n";
+                    out << "  - " << *u << "\n";
                 }
             }
         }
     }
     return out.str();
+}
+
+std::string GameMediator::setLoggerMode(const std::string& type, const std::string& filename) {
+    if (!logger_) {
+        return "Ошибка: логгер не инициализирован";
+    }
+    try {
+        logger_->setLoggerFromString(type, filename);
+        return "Режим логгера изменён на: " + type +
+            (toLower(type) == "file" ? " (" + filename + ")" : "");
+    }
+    catch (const std::exception& ex) {
+        return std::string("Ошибка смены логгера: ") + ex.what();
+    }
+}
+
+std::string GameMediator::setLogFormat(const std::string& formatType) {
+    if (!logger_) {
+        return "Ошибка: логгер не инициализирован";
+    }
+    try {
+        logger_->setFormatterFromString(formatType);
+        return "Формат логов изменён на: " + formatType;
+    }
+    catch (const std::exception& ex) {
+        return std::string("Ошибка смены формата: ") + ex.what();
+    }
 }

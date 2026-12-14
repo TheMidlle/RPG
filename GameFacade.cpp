@@ -1,9 +1,18 @@
 #include "GameFacade.h"
 #include "Handlers.h"
+#include "Base.h"
+#include "TerrainMap.h"
 
 GameFacade::GameFacade(GameField& field, Base& base, TerrainMap& terrainMap, int& woodPool)
-    : mediator_(field, base, terrainMap, woodPool) {
+    : logger_(std::make_shared<LoggingProxy>()),
+    mediator_(field, base, terrainMap, woodPool, logger_) {
+    base.setLogger(logger_);
+    terrainMap.setLogger(logger_);
     initHandlers();
+}
+
+std::shared_ptr<LoggingProxy> GameFacade::getLogger() const {
+    return logger_;
 }
 
 void GameFacade::initHandlers() {
@@ -18,6 +27,8 @@ void GameFacade::initHandlers() {
     handlers_.push_back(std::make_unique<DistributeHandler>(mediator_));
     handlers_.push_back(std::make_unique<ProduceHandler>(mediator_));
     handlers_.push_back(std::make_unique<StatsHandler>(mediator_));
+    handlers_.push_back(std::make_unique<SetLoggerHandler>(mediator_));
+    handlers_.push_back(std::make_unique<SetFormatHandler>(mediator_));
     handlers_.push_back(std::make_unique<HelpHandler>());
 
     firstHandler_ = handlers_.empty() ? nullptr : handlers_.front().get();
@@ -27,6 +38,9 @@ void GameFacade::initHandlers() {
 }
 
 std::string GameFacade::processInput(const std::string& input) {
+    if (logger_) {
+        logger_->log(LogEvent(LogLevel::INFO, "USER", input));
+    }
     if (!firstHandler_) {
         return "Ошибка: цепочка обработчиков не инициализирована";
     }

@@ -1,6 +1,9 @@
 #include "IteratorGF.h"
 #include "Base.h"
+#include "Unit.h"
 #include <algorithm>
+#include <sstream>
+#include <stdexcept>
 
 Base::Base(int x, int y, int hp, int maxU, int def, int res,
     ResourceType resType, int costPerUnit)
@@ -13,6 +16,15 @@ Base::~Base() {
     for (Unit* u : activeUnits) {
         if (u) {
             u->detachObserver(this);
+        }
+    }
+}
+
+void Base::setLogger(std::shared_ptr<ILogger> logger) {
+    logger_ = std::move(logger);
+    for (Unit* u : activeUnits) {
+        if (u) {
+            u->setLogger(logger_);
         }
     }
 }
@@ -52,6 +64,9 @@ Unit* Base::createUnit(GameField& field, UnitFactory& factory, UnitRole role, in
 
     Unit* rawPtr = created.get();
     rawPtr->attachObserver(this);
+    if (logger_) {
+        rawPtr->setLogger(logger_);
+    }
 
     if (!field.addUnit(std::move(created))) {
         rawPtr->detachObserver(this);
@@ -60,6 +75,12 @@ Unit* Base::createUnit(GameField& field, UnitFactory& factory, UnitRole role, in
 
     resources -= unitCost;
     activeUnits.push_back(rawPtr);
+
+    if (logger_) {
+        std::ostringstream msg;
+        msg << "Created unit " << *rawPtr;
+        logger_->log(LogEvent(LogLevel::INFO, "BASE", msg.str()));
+    }
 
     std::cout << "[Base] [Created] Создан юнит " << rawPtr->getRole()
         << " в (" << x << ", " << y << "). Потрачено " << unitCost
@@ -120,3 +141,21 @@ ResourceType Base::getResourceType() const { return resourceType; }
 int Base::getUnitCost() const { return unitCost; }
 int Base::getX() const { return posX; }
 int Base::getY() const { return posY; }
+
+Base Base::parse(const std::string& line) {
+    std::istringstream iss(line);
+    std::string tag;
+    int x = 0, y = 0, hp = 0, maxU = 0, def = 0, res = 0;
+    if (!(iss >> tag >> x >> y >> hp >> maxU >> def >> res) || tag != "Base") {
+        throw std::invalid_argument("Ошибка разбора строки Base: " + line);
+    }
+    return Base(x, y, hp, maxU, def, res);
+}
+
+std::ostream& operator<<(std::ostream& os, const Base& base) {
+    os << "Base[pos=(" << base.getX() << "," << base.getY() << ")"
+        << ",hp=" << base.getHealth()
+        << ",units=" << base.getActiveUnitsCount() << "/" << base.getMaxUnits()
+        << ",res=" << base.getResources() << "]";
+    return os;
+}

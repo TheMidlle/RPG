@@ -31,7 +31,6 @@ std::string Renderer::terrainGlyph(const std::string& terrainName) const {
     if (terrainName == "Swamp") {
         return colorWrap("*", DARK_BLUE);
     }
-    // Pole — отсутствие символа
     return " ";
 }
 

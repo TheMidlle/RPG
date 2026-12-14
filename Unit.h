@@ -2,10 +2,12 @@
 
 #include <iostream>
 #include <memory>
+#include <ostream>
 #include <string>
 #include "Units_Attributes.h"
 #include "IObserver.h"
 #include "IObservable.h"
+#include "ILogger.h"
 
 class Unit : public IObservable {
 private:
@@ -20,6 +22,8 @@ private:
     int y;
     int tempAttackBoost = 0;
 
+    std::shared_ptr<ILogger> logger_;
+
 public:
     Unit(int health, int armor, int attack, int startX, int startY);
     Unit(const Unit& other);
@@ -27,6 +31,8 @@ public:
 
     virtual std::unique_ptr<Unit> clone() const = 0;
     virtual std::string getRole() const = 0;
+
+    void setLogger(std::shared_ptr<ILogger> logger);
 
     void move(int newX, int newY);
     void takeDamage(int damage);
@@ -41,8 +47,13 @@ public:
     int getX() const;
     int getY() const;
     int getUnitHealth() const;
+    int getUnitArmor() const;
 
     void attachObserver(IObserver* obs);
     void detachObserver(IObserver* obs);
     void notifyDestroyed();
+
+    static std::string parseInfo(const std::string& line);
 };
+
+std::ostream& operator<<(std::ostream& os, const Unit& unit);

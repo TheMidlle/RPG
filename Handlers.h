@@ -84,6 +84,22 @@ private:
     const GameMediator& mediator_;
 };
 
+class SetLoggerHandler : public Handler {
+public:
+    explicit SetLoggerHandler(GameMediator& mediator);
+    std::string handle(const std::string& cmd) override;
+private:
+    GameMediator& mediator_;
+};
+
+class SetFormatHandler : public Handler {
+public:
+    explicit SetFormatHandler(GameMediator& mediator);
+    std::string handle(const std::string& cmd) override;
+private:
+    GameMediator& mediator_;
+};
+
 class HelpHandler : public Handler {
 public:
     std::string handle(const std::string& cmd) override;

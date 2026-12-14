@@ -1,5 +1,5 @@
 #include "Handlers.h"
-#include "Command.h"
+#include "command.h"
 #include "GameMediator.h"
 #include <algorithm>
 #include <cctype>
@@ -73,7 +73,7 @@ namespace {
         }
         return words;
     }
-} // namespace
+}
 
 CreateHandler::CreateHandler(GameMediator& mediator) : mediator_(mediator) {}
 
@@ -84,7 +84,6 @@ std::string CreateHandler::handle(const std::string& cmd) {
         return Handler::handle(cmd);
     }
 
-    // Ожидаемый формат: create unit <тип> at <x>,<y>
     auto w = splitWords(clean);
     if (w.size() != 5 || toLower(w[3]) != "at") {
         return "Ошибка синтаксиса create: используйте 'create unit <тип> at <x>,<y>'";
@@ -107,7 +106,6 @@ std::string MoveHandler::handle(const std::string& cmd) {
         return Handler::handle(cmd);
     }
 
-    // Ожидаемый формат: move unit <id> to <x>,<y>
     auto w = splitWords(clean);
     if (w.size() != 5 || toLower(w[3]) != "to") {
         return "Ошибка синтаксиса move: используйте 'move unit <id> to <x>,<y>'";
@@ -130,7 +128,6 @@ std::string AttackHandler::handle(const std::string& cmd) {
         return Handler::handle(cmd);
     }
 
-    // Ожидаемый формат: attack unit <id> target <targetId>
     auto w = splitWords(clean);
     if (w.size() != 5 || toLower(w[3]) != "target") {
         return "Ошибка синтаксиса attack: используйте 'attack unit <id> target <targetId>'";
@@ -153,7 +150,6 @@ std::string CollectHandler::handle(const std::string& cmd) {
         return Handler::handle(cmd);
     }
 
-    // Ожидаемый формат: collect unit <id> from <sourceId>
     auto w = splitWords(clean);
     if (w.size() != 5 || toLower(w[3]) != "from") {
         return "Ошибка синтаксиса collect: используйте 'collect unit <id> from <sourceId>'";
@@ -176,7 +172,6 @@ std::string HealHandler::handle(const std::string& cmd) {
         return Handler::handle(cmd);
     }
 
-    // Ожидаемый формат: heal unit <healerId> target <targetId>
     auto w = splitWords(clean);
     if (w.size() != 5 || toLower(w[3]) != "target") {
         return "Ошибка синтаксиса heal: используйте 'heal unit <healerId> target <targetId>'";
@@ -199,7 +194,6 @@ std::string BuildHandler::handle(const std::string& cmd) {
         return Handler::handle(cmd);
     }
 
-    // Ожидаемый формат: build <тип-здания> at <x>,<y>
     auto w = splitWords(clean);
     if (w.size() != 4 || toLower(w[2]) != "at") {
         return "Ошибка синтаксиса build: используйте 'build <тип-здания> at <x>,<y>'";
@@ -222,7 +216,6 @@ std::string ResearchHandler::handle(const std::string& cmd) {
         return Handler::handle(cmd);
     }
 
-    // Ожидаемый формат: research <улучшение>
     auto w = splitWords(clean);
     if (w.size() != 2) {
         return "Ошибка синтаксиса research: используйте 'research <улучшение>'";
@@ -241,7 +234,6 @@ std::string DistributeHandler::handle(const std::string& cmd) {
         return Handler::handle(cmd);
     }
 
-    // Ожидаемый формат: distribute <ресурс> to <цель> <кол-во>
     auto w = splitWords(clean);
     if (w.size() != 5 || toLower(w[2]) != "to") {
         return "Ошибка синтаксиса distribute: используйте 'distribute <ресурс> to <цель> <кол-во>'";
@@ -264,7 +256,6 @@ std::string ProduceHandler::handle(const std::string& cmd) {
         return Handler::handle(cmd);
     }
 
-    // Ожидаемый формат: produce <тип> in <buildingId>
     auto w = splitWords(clean);
     if (w.size() != 4 || toLower(w[2]) != "in") {
         return "Ошибка синтаксиса produce: используйте 'produce <тип> in <buildingId>'";
@@ -303,6 +294,44 @@ std::string StatsHandler::handle(const std::string& cmd) {
     return "Ошибка синтаксиса stats: используйте 'stats [units|buildings|resources]'";
 }
 
+SetLoggerHandler::SetLoggerHandler(GameMediator& mediator) : mediator_(mediator) {}
+
+std::string SetLoggerHandler::handle(const std::string& cmd) {
+    std::string clean = trim(cmd);
+    std::string lower = toLower(clean);
+    if (!startsWith(lower, "set_logger")) {
+        return Handler::handle(cmd);
+    }
+
+    auto w = splitWords(clean);
+    if (w.size() == 2) {
+        SetLoggerCommand command(mediator_, w[1]);
+        return command.execute();
+    }
+    if (w.size() == 3) {
+        SetLoggerCommand command(mediator_, w[1], w[2]);
+        return command.execute();
+    }
+    return "Ошибка синтаксиса set_logger: используйте 'set_logger <console|file|null> [filename]'";
+}
+
+SetFormatHandler::SetFormatHandler(GameMediator& mediator) : mediator_(mediator) {}
+
+std::string SetFormatHandler::handle(const std::string& cmd) {
+    std::string clean = trim(cmd);
+    std::string lower = toLower(clean);
+    if (!startsWith(lower, "set_format")) {
+        return Handler::handle(cmd);
+    }
+
+    auto w = splitWords(clean);
+    if (w.size() != 2) {
+        return "Ошибка синтаксиса set_format: используйте 'set_format <text|json|csv>'";
+    }
+    SetFormatCommand command(mediator_, w[1]);
+    return command.execute();
+}
+
 std::string HelpHandler::handle(const std::string& cmd) {
     std::string clean = trim(cmd);
     std::string lower = toLower(clean);
@@ -322,5 +351,7 @@ std::string HelpHandler::handle(const std::string& cmd) {
         "  distribute wood to <buildingId|barracks|crypt|den> <amount>\n"
         "  produce <swordsman|archer|zombie|skeleton|wolf|bear> in <buildingId>\n"
         "  stats [units|buildings|resources]\n"
+        "  set_logger <console|file|null> [filename]\n"
+        "  set_format <text|json|csv>\n"
         "  help | exit\n";
 }
