@@ -115,12 +115,17 @@ int main() {
     std::cout << "Restored turn: " << engine->getProgress().turn << "\n";
 
     corruptByteInFile(savePath);
+    const int turnBeforeCorrupt = engine->getProgress().turn;
+    const int baseHpBeforeCorrupt = engine->getBase()->getHp();
     try {
         saveMediator.loadGame(savePath);
     }
     catch (const std::exception& ex) {
         std::cout << "Expected error on corrupted save: " << ex.what() << "\n";
     }
+    std::cout << "State preserved after failed load: turn "
+        << turnBeforeCorrupt << " -> " << engine->getProgress().turn
+        << ", base HP " << baseHpBeforeCorrupt << " -> " << engine->getBase()->getHp() << "\n";
 
     renderer.render(field, *map, engine->getNeutrals(), base.get(), "Состояние после теста");
     renderer.printLegend();

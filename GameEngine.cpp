@@ -91,30 +91,34 @@ void GameEngine::restore(const GameMemento& memento) {
         throw std::runtime_error("GameEngine is not initialized");
     }
 
-    progress_ = memento.getProgress();
-
+    // 1. Сначала целиком собираем новое состояние во временных объектах (строгая гарантия исключений)
     const auto& mapData = memento.getMap();
-    map_->importTiles(mapData.width, mapData.height, mapData.tiles);
+    TerrainMap newMap(mapData.width, mapData.height);
+    newMap.setLogger(logger_);
+    newMap.importTiles(mapData.width, mapData.height, mapData.tiles);
 
     const auto& baseData = memento.getBase();
-    // Обновляем существующий Base на месте, не ломая указатели у фасада и объектов
-    *base_ = Base(baseData.maxHp, baseData.x, baseData.y, logger_);
+    Base newBase(baseData.maxHp, baseData.x, baseData.y, logger_);
     int damageToApply = baseData.maxHp - baseData.hp;
     if (damageToApply > 0) {
-        base_->takeDamage(damageToApply);
+        newBase.takeDamage(damageToApply);
     }
     if (baseData.resources > 0) {
-        base_->addResources(baseData.resources);
+        newBase.addResources(baseData.resources);
     }
 
     for (const auto& ud : memento.getUnits()) {
-        auto unit = base_->createUnit(ud.role, ud.id, ud.x, ud.y);
+        auto unit = newBase.createUnit(ud.role, ud.id, ud.x, ud.y);
         if (!unit) continue;
         unit->setHp(ud.hp);
         unit->setAtk(ud.atk);
+        if (logger_) {
+            unit->setLogger(logger_);
+        }
     }
 
-    neutrals_.clear();
+    std::vector<std::shared_ptr<NeutralObject>> newNeutrals;
+    newNeutrals.reserve(memento.getNeutrals().size());
     for (const auto& nd : memento.getNeutrals()) {
         std::shared_ptr<NeutralObject> obj;
         if (nd.type == "TreasureChest") {
@@ -132,8 +136,17 @@ void GameEngine::restore(const GameMemento& memento) {
         if (!obj) continue;
         obj->setId(nd.id);
         obj->setUsed(nd.used);
-        neutrals_.push_back(obj);
+        if (logger_) {
+            obj->setLogger(logger_);
+        }
+        newNeutrals.push_back(std::move(obj));
     }
+
+    // 2. Атомарно заменяем живое состояние (указатели base_ и map_ остаются валидными)
+    progress_ = memento.getProgress();
+    *map_ = std::move(newMap);
+    *base_ = std::move(newBase);
+    neutrals_ = std::move(newNeutrals);
 
     if (logger_) {
         logger_->log(LogEvent(LogLevel::INFO, "SAVE", "Game state restored from memento"));

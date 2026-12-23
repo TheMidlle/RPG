@@ -468,7 +468,33 @@ void GameMediator::loadGame(const std::string& path) {
     engine_->restore(memento);
     base_ = engine_->getBase().get();
     terrainMap_ = engine_->getMap().get();
+
+    // Явно восстанавливаем привязку к LoggingProxy без сериализации указателей
+    if (logger_) {
+        if (base_) {
+            base_->setLogger(logger_);
+            for (const auto& u : base_->getUnits()) {
+                if (u) {
+                    u->setLogger(logger_);
+                }
+            }
+        }
+        if (terrainMap_) {
+            terrainMap_->setLogger(logger_);
+        }
+        for (const auto& obj : engine_->getNeutrals()) {
+            if (obj) {
+                obj->setLogger(logger_);
+            }
+        }
+    }
+
     syncFieldFromBase();
+    if (logger_ && field_) {
+        for (Unit& u : *field_) {
+            u.setLogger(logger_);
+        }
+    }
     syncIdCounters();
     if (logger_) {
         logger_->log(LogEvent(LogLevel::INFO, "LOAD", "Loaded game from " + path));
