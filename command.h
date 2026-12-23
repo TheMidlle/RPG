@@ -129,3 +129,21 @@ private:
     GameMediator& mediator_;
     std::string formatType_;
 };
+
+class SaveCommand : public Command {
+public:
+    SaveCommand(GameMediator& mediator, std::string filename);
+    std::string execute() override;
+private:
+    GameMediator& mediator_;
+    std::string filename_;
+};
+
+class LoadCommand : public Command {
+public:
+    LoadCommand(GameMediator& mediator, std::string filename);
+    std::string execute() override;
+private:
+    GameMediator& mediator_;
+    std::string filename_;
+};

@@ -14,6 +14,12 @@ void NeutralObject::setLogger(std::shared_ptr<ILogger> logger) {
     logger_ = std::move(logger);
 }
 
+int NeutralObject::getId() const { return id_; }
+void NeutralObject::setId(int id) { id_ = id; }
+std::string NeutralObject::getType() const { return getName(); }
+bool NeutralObject::isUsed() const { return used_; }
+void NeutralObject::setUsed(bool used) { used_ = used; }
+
 void NeutralObject::interact(Unit& unit) {
     if (!strategy) {
         std::cout << "[NeutralObject:" << getName() << " @ (" << x << "," << y << ")] Нет стратегии\n";
@@ -61,12 +67,18 @@ std::string TreasureChest::getName() const {
     return "TreasureChest";
 }
 
+void TreasureChest::setUsed(bool used) {
+    NeutralObject::setUsed(used);
+    collected = used;
+}
+
 void TreasureChest::interact(Unit& unit) {
     if (collected) {
         std::cout << "[TreasureChest @ (" << x << "," << y << ")] Уже собран, повторно награда не выдаётся\n";
         return;
     }
     collected = true;
+    used_ = true;
     NeutralObject::interact(unit);
 }
 
@@ -78,8 +90,9 @@ std::string Trap::getName() const {
     return "Trap";
 }
 
-Altar::Altar(int posX, int posY)
-    : NeutralObject(posX, posY, std::make_shared<AttackBoostStrategy>(5)) {
+Altar::Altar(int posX, int posY, int defaultBoost)
+    : NeutralObject(posX, posY, std::make_shared<AttackBoostStrategy>(defaultBoost)),
+    defaultBoost_(defaultBoost) {
 }
 
 std::string Altar::getName() const {
@@ -96,7 +109,7 @@ std::shared_ptr<IInteractionStrategy> Altar::resolveStrategy(const Unit& unit) c
     if (dynamic_cast<const Animal*>(&unit) != nullptr) {
         return std::make_shared<AttackBoostStrategy>(4);
     }
-    return std::make_shared<AttackBoostStrategy>(5);
+    return std::make_shared<AttackBoostStrategy>(defaultBoost_);
 }
 
 void Altar::interact(Unit& unit) {
@@ -112,12 +125,18 @@ std::string EnergySource::getName() const {
     return "EnergySource";
 }
 
+void EnergySource::setUsed(bool isUsed) {
+    NeutralObject::setUsed(isUsed);
+    used = isUsed;
+}
+
 void EnergySource::interact(Unit& unit) {
     if (used) {
         std::cout << "[EnergySource @ (" << x << "," << y << ")] Энергия уже исчерпана\n";
         return;
     }
     used = true;
+    used_ = true;
     NeutralObject::interact(unit);
 }
 

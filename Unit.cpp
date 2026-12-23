@@ -13,7 +13,7 @@ Unit::Unit(int health, int armor, int attack, int startX, int startY)
 
 Unit::Unit(const Unit& other)
     : IObservable(),
-    id(nextId++),
+    id(other.id),
     health(other.health),
     armor(other.armor),
     attack(other.attack),
@@ -108,10 +108,22 @@ int Unit::getTotalAttack() const {
 
 bool Unit::isAlive() const { return health.getHealth() != 0; }
 int Unit::getId() const { return id; }
+void Unit::setId(int newId) { id = newId; }
 int Unit::getX() const { return x; }
 int Unit::getY() const { return y; }
 int Unit::getUnitHealth() const { return health.getHealth(); }
 int Unit::getUnitArmor() const { return armor.getArmor(); }
+
+int Unit::getHp() const { return health.getHealth(); }
+void Unit::setHp(int hp) {
+    health = Health(hp > 0 ? hp : 1);
+    if (hp <= 0) {
+        health.decreaseHealth(health.getHealth());
+    }
+}
+
+int Unit::getAtk() const { return attack.getAttack(); }
+void Unit::setAtk(int atk) { attack = Attack(atk); }
 
 void Unit::attachObserver(IObserver* obs) {
     if (obs) {

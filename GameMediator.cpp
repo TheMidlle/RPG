@@ -1,433 +1,504 @@
 #include "GameMediator.h"
+#include "Base.h"
 #include "GameField.h"
 #include "IteratorGF.h"
-#include "Base.h"
+#include "NeutralObject.h"
 #include "TerrainMap.h"
 #include "TerrainProxy.h"
 #include "Unit.h"
-#include "Factories.h"
 #include <algorithm>
 #include <cctype>
-#include <exception>
 #include <sstream>
+#include <stdexcept>
+#include <utility>
 
 namespace {
-    std::string toLower(std::string s) {
+    std::string toLowerCopy(std::string s) {
         for (char& ch : s) {
             ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
         }
         return s;
     }
 
-    bool inBounds(const GameField& field, int x, int y) {
-        return x >= 0 && y >= 0 && x < field.getWidth() && y < field.getHeight();
-    }
-
-    bool isCellOccupied(const GameField& field, int x, int y) {
-        return field.getUnit(x, y) != nullptr;
-    }
-
-    Unit* findUnitById(GameField& field, int id) {
-        for (Unit& u : field) {
-            if (u.getId() == id) {
-                return &u;
+    Unit* findUnitOnField(GameField& field, int unitId, int& outX, int& outY) {
+        for (int y = 0; y < field.getHeight(); ++y) {
+            for (int x = 0; x < field.getWidth(); ++x) {
+                Unit* u = field.getUnit(x, y);
+                if (u && u->getId() == unitId) {
+                    outX = x;
+                    outY = y;
+                    return u;
+                }
             }
         }
         return nullptr;
     }
 
-    std::string factionForRole(const std::string& role) {
-        std::string r = toLower(role);
-        if (r == "swordsman" || r == "archer") return "human";
-        if (r == "zombie" || r == "skeleton") return "undead";
-        if (r == "wolf" || r == "bear") return "animal";
-        return "";
-    }
-
-    std::string factionForBuilding(const std::string& bType) {
-        std::string t = toLower(bType);
-        if (t == "barracks") return "human";
-        if (t == "crypt") return "undead";
-        if (t == "den") return "animal";
-        return "";
+    std::string listFieldUnitIds(GameField& field) {
+        std::ostringstream oss;
+        bool first = true;
+        for (int y = 0; y < field.getHeight(); ++y) {
+            for (int x = 0; x < field.getWidth(); ++x) {
+                Unit* u = field.getUnit(x, y);
+                if (u) {
+                    if (!first) oss << ", ";
+                    oss << u->getId() << "@" << x << "," << y;
+                    first = false;
+                }
+            }
+        }
+        return first ? "нет" : oss.str();
     }
 }
 
-GameMediator::GameMediator(GameField& field, Base& base, TerrainMap& terrainMap, int& woodPool,
-    std::shared_ptr<LoggingProxy> logger)
-    : field_(field), base_(base), terrainMap_(terrainMap), woodPool_(woodPool),
+GameMediator::GameMediator(
+    std::shared_ptr<GameEngine> engine,
+    std::shared_ptr<LoggingProxy> logger
+)
+    : engine_(std::move(engine)), logger_(std::move(logger)) {
+    if (engine_) {
+        base_ = engine_->getBase().get();
+        terrainMap_ = engine_->getMap().get();
+        syncIdCounters();
+    }
+}
+
+GameMediator::GameMediator(
+    GameField& field,
+    Base& base,
+    TerrainMap& terrainMap,
+    int& woodPool,
+    std::shared_ptr<LoggingProxy> logger
+)
+    : field_(&field),
+    base_(&base),
+    terrainMap_(&terrainMap),
+    woodPool_(&woodPool),
     logger_(std::move(logger)) {
+    syncIdCounters();
+}
+
+void GameMediator::setBalanceConfig(const BalanceConfig& config) {
+    balance_ = config;
+}
+
+const GameMediator::BalanceConfig& GameMediator::getBalanceConfig() const {
+    return balance_;
+}
+
+void GameMediator::syncFieldFromBase() {
+    if (!field_ || !base_) {
+        return;
+    }
+    field_->clear();
+    for (const auto& u : base_->getUnits()) {
+        if (u && u->isAlive()) {
+            field_->addUnit(u->clone());
+        }
+    }
+}
+
+void GameMediator::syncIdCounters() {
+    int maxUnitId = 0;
+    if (base_) {
+        for (const auto& u : base_->getUnits()) {
+            if (u && u->getId() > maxUnitId) {
+                maxUnitId = u->getId();
+            }
+        }
+    }
+    if (field_) {
+        for (int y = 0; y < field_->getHeight(); ++y) {
+            for (int x = 0; x < field_->getWidth(); ++x) {
+                if (const Unit* u = field_->getUnit(x, y)) {
+                    if (u->getId() > maxUnitId) {
+                        maxUnitId = u->getId();
+                    }
+                }
+            }
+        }
+    }
+    if (maxUnitId >= nextUnitId_) {
+        nextUnitId_ = maxUnitId + 1;
+    }
+
+    int maxBuildingId = 0;
+    for (const auto& b : buildings_) {
+        if (b.id > maxBuildingId) {
+            maxBuildingId = b.id;
+        }
+    }
+    if (maxBuildingId >= nextBuildingId_) {
+        nextBuildingId_ = maxBuildingId + 1;
+    }
 }
 
 std::string GameMediator::createUnit(const std::string& role, int x, int y) {
-    std::string r = toLower(role);
-    std::string faction = factionForRole(r);
-    if (faction.empty()) {
-        return "Ошибка: неизвестный тип юнита '" + role + "'";
+    if (!base_) {
+        return "Ошибка: база не инициализирована";
     }
-    if (!inBounds(field_, x, y)) {
-        return "Ошибка: координаты (" + std::to_string(x) + "," + std::to_string(y) + ") вне поля";
+    if (field_ && (x < 0 || y < 0 || x >= field_->getWidth() || y >= field_->getHeight())) {
+        return "Ошибка: координаты вне поля";
     }
-    if (isCellOccupied(field_, x, y)) {
-        return "Ошибка: клетка (" + std::to_string(x) + "," + std::to_string(y) + ") уже занята";
+    if (field_ && field_->getUnit(x, y) != nullptr) {
+        return "Ошибка: клетка уже занята";
     }
 
-    Unit* created = nullptr;
-    if (faction == "human") {
-        HumanFactory factory;
-        UnitRole uRole = (r == "archer") ? UnitRole::Archer : UnitRole::Swordsman;
-        created = base_.createUnit(field_, factory, uRole, x, y);
-    }
-    else if (faction == "undead") {
-        UndeadFactory factory;
-        UnitRole uRole = (r == "skeleton") ? UnitRole::Skeleton : UnitRole::Zombie;
-        created = base_.createUnit(field_, factory, uRole, x, y);
-    }
-    else if (faction == "animal") {
-        AnimalFactory factory;
-        UnitRole uRole = (r == "bear") ? UnitRole::Bear : UnitRole::Wolf;
-        created = base_.createUnit(field_, factory, uRole, x, y);
-    }
-
-    if (!created) {
-        return "Ошибка: не удалось создать юнита '" + r + "'";
+    const int id = nextUnitId_++;
+    auto unit = base_->createUnit(role, id, x, y);
+    if (!unit) {
+        return "Ошибка создания юнита (неизвестная роль или база разрушена)";
     }
 
     if (attackUpgraded_) {
-        created->addTempAttackBoost(2);
+        unit->addTempAttackBoost(balance_.attackUpgradeBoost);
     }
 
-    return "Создан юнит " + created->getRole() + " (ID=" + std::to_string(created->getId()) +
-        ") в (" + std::to_string(x) + "," + std::to_string(y) + ")";
+    if (field_) {
+        if (!field_->addUnit(unit->clone())) {
+            return "Ошибка: не удалось разместить юнита на GameField";
+        }
+    }
+
+    std::ostringstream oss;
+    oss << "Создан " << unit->getRole() << " (ID=" << unit->getId() << ") в (" << x << "," << y << ")";
+    return oss.str();
 }
 
 std::string GameMediator::moveUnit(int unitId, int toX, int toY) {
-    if (!inBounds(field_, toX, toY)) {
-        return "Ошибка: целевая клетка (" + std::to_string(toX) + "," + std::to_string(toY) + ") вне поля";
-    }
-    if (isCellOccupied(field_, toX, toY)) {
-        return "Ошибка: целевая клетка (" + std::to_string(toX) + "," + std::to_string(toY) + ") уже занята";
+    if (!field_) {
+        return "Ошибка: поле не инициализировано";
     }
 
-    Unit* unit = findUnitById(field_, unitId);
+    int fromX = -1;
+    int fromY = -1;
+    Unit* unit = findUnitOnField(*field_, unitId, fromX, fromY);
     if (!unit) {
-        return "Ошибка: юнит с ID=" + std::to_string(unitId) + " не найден";
+        return "Ошибка: юнит с ID " + std::to_string(unitId) +
+            " не найден (на поле: " + listFieldUnitIds(*field_) + ")";
     }
 
-    int fromX = unit->getX();
-    int fromY = unit->getY();
-
-    TerrainProxy proxy = terrainMap_.getTerrainAt(toX, toY, true);
-    if (!proxy.isPassable(unit)) {
-        return "Отказ: ландшафт в (" + std::to_string(toX) + "," + std::to_string(toY) +
-            ") непроходим для юнита ID=" + std::to_string(unitId);
+    if (terrainMap_) {
+        TerrainProxy proxy = terrainMap_->getTerrainAt(toX, toY, true);
+        if (!proxy.isPassable(unit)) {
+            return "Клетка (" + std::to_string(toX) + "," + std::to_string(toY) + ") непроходима";
+        }
     }
 
-    if (!field_.moveUnit(fromX, fromY, toX, toY)) {
-        return "Ошибка: перемещение не выполнено";
+    if (!field_->moveUnit(fromX, fromY, toX, toY)) {
+        return "Не удалось переместить юнита (клетка занята или вне границ)";
     }
 
-    return "Юнит ID=" + std::to_string(unitId) + " перемещён из (" +
-        std::to_string(fromX) + "," + std::to_string(fromY) + ") в (" +
+    if (base_) {
+        for (const auto& u : base_->getUnits()) {
+            if (u && u->getId() == unitId) {
+                u->move(toX, toY);
+                break;
+            }
+        }
+    }
+
+    if (engine_) {
+        for (const auto& obj : engine_->getNeutrals()) {
+            if (obj && obj->getX() == toX && obj->getY() == toY) {
+                Unit* moved = field_->getUnit(toX, toY);
+                if (moved) {
+                    obj->interact(*moved);
+                }
+            }
+        }
+    }
+
+    return "Юнит " + std::to_string(unitId) + " перемещён в (" +
         std::to_string(toX) + "," + std::to_string(toY) + ")";
 }
 
 std::string GameMediator::attack(int attackerId, int targetId) {
+    if (!field_) {
+        return "Ошибка: поле не инициализировано";
+    }
     if (attackerId == targetId) {
         return "Ошибка: нельзя атаковать самого себя";
     }
 
-    Unit* attacker = findUnitById(field_, attackerId);
-    Unit* target = findUnitById(field_, targetId);
+    int ax = -1, ay = -1, tx = -1, ty = -1;
+    Unit* attacker = findUnitOnField(*field_, attackerId, ax, ay);
+    Unit* target = findUnitOnField(*field_, targetId, tx, ty);
     if (!attacker || !target) {
         return "Ошибка: атакующий или цель не найдены";
     }
 
-    int dmg = attacker->getTotalAttack();
-    int beforeHp = target->getUnitHealth();
-    target->takeDamage(dmg);
-    int afterHp = target->getUnitHealth();
-    int dealt = std::max(0, beforeHp - afterHp);
-
-    if (logger_) {
-        std::ostringstream cmsg;
-        cmsg << attacker->getRole() << " (ID=" << attackerId << ") deals " << dealt
-            << " damage to " << target->getRole() << " (ID=" << targetId
-            << "), target HP: " << afterHp;
-        logger_->log(LogEvent(
-            afterHp == 0 ? LogLevel::ALERT : LogLevel::INFO,
-            "COMBAT",
-            cmsg.str()
-        ));
+    int damage = std::max(1, attacker->getTotalAttack());
+    if (terrainMap_) {
+        double defBonus = terrainMap_->getTerrainAt(tx, ty, false).getDefenseBonus(target);
+        damage = std::max(1, damage - static_cast<int>(defBonus));
     }
 
-    std::ostringstream out;
-    out << "Юнит ID=" << attackerId << " атаковал ID=" << targetId
-        << " (урон: " << dealt << ", осталось HP: " << afterHp << ")";
+    target->takeDamage(damage);
 
-    if (afterHp == 0) {
-        int tx = target->getX();
-        int ty = target->getY();
-        field_.removeUnit(tx, ty);
-        out << " [цель уничтожена]";
+    std::ostringstream oss;
+    oss << "Юнит " << attackerId << " нанёс " << damage << " урона юниту " << targetId;
+    if (!target->isAlive()) {
+        field_->removeUnit(tx, ty);
+        oss << " (цель уничтожена)";
     }
-
-    return out.str();
+    else {
+        oss << " (HP цели: " << target->getHp() << ")";
+    }
+    return oss.str();
 }
 
 std::string GameMediator::collectResource(int unitId, int sourceId) {
-    Unit* unit = findUnitById(field_, unitId);
+    if (!field_) {
+        return "Ошибка: поле не инициализировано";
+    }
+
+    int ux = -1, uy = -1;
+    Unit* unit = findUnitOnField(*field_, unitId, ux, uy);
     if (!unit) {
-        return "Ошибка: юнит с ID=" + std::to_string(unitId) + " не найден";
+        return "Ошибка: юнит с ID " + std::to_string(unitId) + " не найден";
     }
 
-    int gained = 20;
-    woodPool_ += gained;
-
-    if (logger_) {
-        logger_->log(LogEvent(
-            LogLevel::INFO,
-            "UNIT:" + unit->getRole(),
-            unit->getRole() + " (ID=" + std::to_string(unitId) + ") gathered +" +
-            std::to_string(gained) + " wood from source #" + std::to_string(sourceId)
-        ));
+    if (engine_) {
+        for (const auto& obj : engine_->getNeutrals()) {
+            if (obj && obj->getId() == sourceId) {
+                obj->interact(*unit);
+                return "Взаимодействие с объектом ID=" + std::to_string(sourceId) + " выполнено";
+            }
+        }
     }
 
-    return "Юнит ID=" + std::to_string(unitId) + " собрал +" + std::to_string(gained) +
-        " дерева (источник #" + std::to_string(sourceId) + ", всего дерева: " +
-        std::to_string(woodPool_) + ")";
+    if (woodPool_) {
+        *woodPool_ += balance_.defaultResourceGain;
+    }
+    if (base_) {
+        base_->addResources(balance_.defaultResourceGain);
+    }
+    return "Собрано +" + std::to_string(balance_.defaultResourceGain) + " ресурсов";
 }
 
 std::string GameMediator::heal(int healerId, int targetId) {
-    Unit* healer = findUnitById(field_, healerId);
-    Unit* target = findUnitById(field_, targetId);
+    if (!field_) {
+        return "Ошибка: поле не инициализировано";
+    }
+
+    int hx = -1, hy = -1, tx = -1, ty = -1;
+    Unit* healer = findUnitOnField(*field_, healerId, hx, hy);
+    Unit* target = findUnitOnField(*field_, targetId, tx, ty);
     if (!healer || !target) {
         return "Ошибка: лекарь или цель не найдены";
     }
 
-    int beforeHp = target->getUnitHealth();
-    target->addHeal(15);
-    int afterHp = target->getUnitHealth();
-
-    return "Юнит ID=" + std::to_string(healerId) + " вылечил ID=" + std::to_string(targetId) +
-        " (HP: " + std::to_string(beforeHp) + " -> " + std::to_string(afterHp) + ")";
+    target->addHeal(balance_.healAmount);
+    return "Юнит " + std::to_string(targetId) + " восстановлен на +" +
+        std::to_string(balance_.healAmount) + " HP (текущее: " + std::to_string(target->getHp()) + ")";
 }
 
 std::string GameMediator::buildBuilding(const std::string& buildingType, int x, int y) {
-    std::string t = toLower(buildingType);
-    std::string faction = factionForBuilding(t);
-    if (faction.empty()) {
-        return "Ошибка: неизвестный тип постройки '" + buildingType + "' (доступны: barracks, crypt, den)";
-    }
-    if (!inBounds(field_, x, y)) {
-        return "Ошибка: координаты (" + std::to_string(x) + "," + std::to_string(y) + ") вне поля";
+    if (field_ && (x < 0 || y < 0 || x >= field_->getWidth() || y >= field_->getHeight())) {
+        return "Ошибка: координаты здания вне поля";
     }
 
-    const int cost = 40;
-    if (woodPool_ < cost) {
-        return "Ошибка: недостаточно дерева для " + t + " (нужно " +
-            std::to_string(cost) + ", есть " + std::to_string(woodPool_) + ")";
+    if (woodPool_) {
+        if (*woodPool_ < balance_.buildingCost) {
+            return "Недостаточно дерева (нужно " + std::to_string(balance_.buildingCost) + ", есть " + std::to_string(*woodPool_) + ")";
+        }
+        *woodPool_ -= balance_.buildingCost;
     }
 
-    woodPool_ -= cost;
-    Building b;
-    b.id = nextBuildingId_++;
-    b.type = t;
-    b.faction = faction;
-    b.x = x;
-    b.y = y;
-    b.level = 1;
+    Building b{ nextBuildingId_++, buildingType, "Player", x, y, 1 };
     buildings_.push_back(b);
 
     if (logger_) {
         logger_->log(LogEvent(
             LogLevel::INFO,
-            "BASE",
-            "Built " + t + " (ID=" + std::to_string(b.id) + ") at (" +
+            "BUILD",
+            "Built " + buildingType + " (ID=" + std::to_string(b.id) + ") at (" +
             std::to_string(x) + "," + std::to_string(y) + ")"
         ));
     }
 
-    return "Построено здание " + t + " (ID=" + std::to_string(b.id) +
-        ") в (" + std::to_string(x) + "," + std::to_string(y) +
-        "), остаток дерева: " + std::to_string(woodPool_);
+    return "Построено здание " + buildingType + " (ID=" + std::to_string(b.id) + ")";
 }
 
 std::string GameMediator::research(const std::string& upgradeName) {
-    std::string u = toLower(upgradeName);
-    if (u != "attack_upgrade") {
-        return "Ошибка: неизвестное улучшение '" + upgradeName + "' (доступно: attack_upgrade)";
-    }
-    if (attackUpgraded_) {
-        return "Улучшение attack_upgrade уже изучено";
-    }
+    std::string key = toLowerCopy(upgradeName);
 
-    const int cost = 30;
-    if (woodPool_ < cost) {
-        return "Ошибка: недостаточно дерева для attack_upgrade (нужно " +
-            std::to_string(cost) + ", есть " + std::to_string(woodPool_) + ")";
+    if (woodPool_) {
+        if (*woodPool_ < balance_.researchCost) {
+            return "Недостаточно дерева для исследования (нужно " + std::to_string(balance_.researchCost) + ")";
+        }
+        *woodPool_ -= balance_.researchCost;
     }
 
-    woodPool_ -= cost;
-    attackUpgraded_ = true;
-
-    for (Unit& unit : field_) {
-        unit.addTempAttackBoost(2);
+    if (key == "attack_upgrade" || key == "attack") {
+        attackUpgraded_ = true;
+        if (field_) {
+            for (Unit& u : *field_) {
+                u.addTempAttackBoost(balance_.attackUpgradeBoost);
+            }
+        }
+        return "Исследование attack_upgrade завершено (+" + std::to_string(balance_.attackUpgradeBoost) + " к атаке)";
     }
 
-    if (logger_) {
-        logger_->log(LogEvent(
-            LogLevel::INFO,
-            "BASE",
-            "Research '" + u + "' completed (+2 attack)"
-        ));
-    }
-
-    return "Исследовано attack_upgrade (+2 к атаке), остаток дерева: " + std::to_string(woodPool_);
+    return "Исследование '" + upgradeName + "' завершено";
 }
 
 std::string GameMediator::distributeResources(const std::string& resourceName, const std::string& targetName, int amount) {
     if (amount <= 0) {
-        return "Ошибка: количество должно быть больше 0";
+        return "Ошибка: количество должно быть положительным";
     }
-    if (toLower(resourceName) != "wood") {
-        return "Ошибка: поддерживается ресурс 'wood'";
-    }
-    if (woodPool_ < amount) {
-        return "Ошибка: недостаточно дерева (есть " + std::to_string(woodPool_) +
-            ", нужно " + std::to_string(amount) + ")";
-    }
-
-    bool isNum = !targetName.empty() &&
-        std::all_of(targetName.begin(), targetName.end(), ::isdigit);
-    if (isNum) {
-        int id = std::stoi(targetName);
-        for (Building& b : buildings_) {
-            if (b.id == id) {
-                woodPool_ -= amount;
-                b.level += 1;
-                return "Передано " + std::to_string(amount) + " дерева зданию #" +
-                    std::to_string(b.id) + " (" + b.type + "), уровень: " +
-                    std::to_string(b.level) + ", остаток дерева: " + std::to_string(woodPool_);
-            }
+    if (woodPool_) {
+        if (*woodPool_ < amount) {
+            return "Недостаточно ресурсов в пуле";
         }
-        return "Ошибка: постройка с ID=" + std::to_string(id) + " не найдена";
+        *woodPool_ -= amount;
+    }
+    if (base_) {
+        base_->addResources(amount);
     }
 
-    std::string targetType = toLower(targetName);
-    for (Building& b : buildings_) {
-        if (b.type == targetType) {
-            woodPool_ -= amount;
+    for (auto& b : buildings_) {
+        if (std::to_string(b.id) == targetName || toLowerCopy(b.type) == toLowerCopy(targetName)) {
             b.level += 1;
-            return "Передано " + std::to_string(amount) + " дерева в " + b.type +
-                " (ID=" + std::to_string(b.id) + "), уровень: " + std::to_string(b.level) +
-                ", остаток дерева: " + std::to_string(woodPool_);
+            return "Передано " + std::to_string(amount) + " " + resourceName +
+                " зданию " + b.type + " (уровень " + std::to_string(b.level) + ")";
         }
     }
 
-    return "Ошибка: постройка '" + targetName + "' не найдена";
+    return "Распределено " + std::to_string(amount) + " " + resourceName + " -> " + targetName;
 }
 
 std::string GameMediator::produceUnit(const std::string& role, int buildingId) {
-    std::string r = toLower(role);
-    std::string uFaction = factionForRole(r);
-    if (uFaction.empty()) {
-        return "Ошибка: неизвестный тип юнита '" + role + "'";
-    }
-
-    const Building* bld = nullptr;
-    for (const Building& b : buildings_) {
+    int spawnX = 0;
+    int spawnY = 1;
+    for (const auto& b : buildings_) {
         if (b.id == buildingId) {
-            bld = &b;
+            spawnX = b.x;
+            spawnY = b.y;
             break;
         }
     }
-    if (!bld) {
-        return "Ошибка: постройка с ID=" + std::to_string(buildingId) + " не найдена";
-    }
-    if (bld->faction != uFaction) {
-        return "Ошибка: постройка '" + bld->type + "' не подходит для ветки '" + uFaction + "'";
-    }
 
-    const int cost = 25;
-    if (woodPool_ < cost) {
-        return "Ошибка: недостаточно дерева для производства (нужно " +
-            std::to_string(cost) + ", есть " + std::to_string(woodPool_) + ")";
-    }
-
-    const int dx[5] = { 0, 1, -1, 0, 0 };
-    const int dy[5] = { 0, 0, 0, 1, -1 };
-    int spawnX = -1;
-    int spawnY = -1;
-    for (int i = 0; i < 5; ++i) {
-        int nx = bld->x + dx[i];
-        int ny = bld->y + dy[i];
-        if (inBounds(field_, nx, ny) && !isCellOccupied(field_, nx, ny)) {
-            spawnX = nx;
-            spawnY = ny;
-            break;
-        }
-    }
-    if (spawnX == -1) {
-        return "Ошибка: нет свободной клетки рядом с постройкой ID=" + std::to_string(buildingId);
-    }
-
-    woodPool_ -= cost;
-    return createUnit(r, spawnX, spawnY);
-}
-
-std::string GameMediator::getStats(const std::string& scope) const {
-    std::string s = toLower(scope);
-    std::ostringstream out;
-
-    if (s == "all" || s == "resources") {
-        out << "[Ресурсы] Дерево: " << woodPool_
-            << ", Улучшение атаки: " << (attackUpgraded_ ? "да" : "нет") << "\n";
-    }
-    if (s == "all" || s == "buildings") {
-        out << "[Постройки] Всего: " << buildings_.size() << "\n";
-        for (const Building& b : buildings_) {
-            out << "  - #" << b.id << " " << b.type << " (" << b.faction << ") в ("
-                << b.x << "," << b.y << "), ур." << b.level << "\n";
-        }
-    }
-    if (s == "all" || s == "units") {
-        out << "[Юниты] Всего: " << field_.getCountUnits() << "\n";
-        for (int y = 0; y < field_.getHeight(); ++y) {
-            for (int x = 0; x < field_.getWidth(); ++x) {
-                const Unit* u = field_.getUnit(x, y);
-                if (u) {
-                    out << "  - " << *u << "\n";
+    if (field_) {
+        for (int radius = 0; radius < std::max(field_->getWidth(), field_->getHeight()); ++radius) {
+            for (int dy = -radius; dy <= radius; ++dy) {
+                for (int dx = -radius; dx <= radius; ++dx) {
+                    int nx = spawnX + dx;
+                    int ny = spawnY + dy;
+                    if (nx >= 0 && ny >= 0 && nx < field_->getWidth() && ny < field_->getHeight() &&
+                        field_->getUnit(nx, ny) == nullptr &&
+                        !(base_ && base_->getX() == nx && base_->getY() == ny)) {
+                        return createUnit(role, nx, ny);
+                    }
                 }
             }
         }
     }
-    return out.str();
+
+    return createUnit(role, spawnX, spawnY);
+}
+
+std::string GameMediator::getStats(const std::string& scope) const {
+    std::string s = toLowerCopy(scope);
+    std::ostringstream oss;
+
+    int unitCount = 0;
+    if (field_) {
+        for (int y = 0; y < field_->getHeight(); ++y) {
+            for (int x = 0; x < field_->getWidth(); ++x) {
+                if (field_->getUnit(x, y) != nullptr) {
+                    ++unitCount;
+                }
+            }
+        }
+    }
+
+    if (s == "units" || s == "all") {
+        oss << "Units: " << unitCount;
+        if (field_) oss << "/" << field_->getMaxCountUnits();
+        oss << "\n";
+    }
+    if (s == "buildings" || s == "all") {
+        oss << "Buildings: " << buildings_.size() << "\n";
+    }
+    if (s == "resources" || s == "all") {
+        oss << "WoodPool: " << (woodPool_ ? *woodPool_ : 0);
+        if (base_) oss << ", BaseResources: " << base_->getResources();
+        oss << "\n";
+    }
+    if (s == "all" && base_) {
+        oss << "Base HP: " << base_->getHp() << "/" << base_->getMaxHp() << "\n";
+    }
+
+    return oss.str();
 }
 
 std::string GameMediator::setLoggerMode(const std::string& type, const std::string& filename) {
     if (!logger_) {
-        return "Ошибка: логгер не инициализирован";
+        return "Ошибка: логгер не задан";
     }
-    try {
-        logger_->setLoggerFromString(type, filename);
-        return "Режим логгера изменён на: " + type +
-            (toLower(type) == "file" ? " (" + filename + ")" : "");
-    }
-    catch (const std::exception& ex) {
-        return std::string("Ошибка смены логгера: ") + ex.what();
-    }
+    logger_->setLoggerFromString(type, filename);
+    return "Режим логгера изменён на " + type;
 }
 
 std::string GameMediator::setLogFormat(const std::string& formatType) {
     if (!logger_) {
-        return "Ошибка: логгер не инициализирован";
+        return "Ошибка: логгер не задан";
     }
+    logger_->setFormatterFromString(formatType);
+    return "Формат логов изменён на " + formatType;
+}
+
+void GameMediator::saveGame(const std::string& path) {
+    if (!engine_) {
+        throw std::runtime_error("GameEngine is not initialized in GameMediator");
+    }
+    saver_.save(*engine_, path);
+    if (logger_) {
+        logger_->log(LogEvent(LogLevel::INFO, "SAVE", "Saved game to " + path));
+    }
+}
+
+void GameMediator::loadGame(const std::string& path) {
+    if (!engine_) {
+        throw std::runtime_error("GameEngine is not initialized in GameMediator");
+    }
+    GameMemento memento = loader_.load(path);
+    engine_->restore(memento);
+    base_ = engine_->getBase().get();
+    terrainMap_ = engine_->getMap().get();
+    syncFieldFromBase();
+    syncIdCounters();
+    if (logger_) {
+        logger_->log(LogEvent(LogLevel::INFO, "LOAD", "Loaded game from " + path));
+    }
+}
+
+std::string GameMediator::saveCommand(const std::string& path) {
     try {
-        logger_->setFormatterFromString(formatType);
-        return "Формат логов изменён на: " + formatType;
+        saveGame(path);
+        return "Сохранено в " + path;
     }
     catch (const std::exception& ex) {
-        return std::string("Ошибка смены формата: ") + ex.what();
+        return std::string("Ошибка сохранения: ") + ex.what();
     }
+}
+
+std::string GameMediator::loadCommand(const std::string& path) {
+    try {
+        loadGame(path);
+        return "Загружено из " + path;
+    }
+    catch (const std::exception& ex) {
+        return std::string("Ошибка загрузки: ") + ex.what();
+    }
+}
+
+void GameMediator::setEngine(std::shared_ptr<GameEngine> engine) {
+    engine_ = std::move(engine);
+}
+
+std::shared_ptr<GameEngine> GameMediator::getEngine() const {
+    return engine_;
 }

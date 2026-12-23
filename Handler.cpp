@@ -353,5 +353,39 @@ std::string HelpHandler::handle(const std::string& cmd) {
         "  stats [units|buildings|resources]\n"
         "  set_logger <console|file|null> [filename]\n"
         "  set_format <text|json|csv>\n"
+        "  save [path]\n"
+        "  load [path]\n"
         "  help | exit\n";
+}
+
+SaveHandler::SaveHandler(GameMediator& mediator) : mediator_(mediator) {}
+
+std::string SaveHandler::handle(const std::string& cmd) {
+    std::string clean = trim(cmd);
+    auto w = splitWords(clean);
+    if (!w.empty() && toLower(w[0]) == "save") {
+        if (w.size() > 2) {
+            return "Ошибка синтаксиса save: используйте 'save [path]'";
+        }
+        std::string path = (w.size() == 2) ? w[1] : "savegame.sav";
+        SaveCommand command(mediator_, path);
+        return command.execute();
+    }
+    return Handler::handle(cmd);
+}
+
+LoadHandler::LoadHandler(GameMediator& mediator) : mediator_(mediator) {}
+
+std::string LoadHandler::handle(const std::string& cmd) {
+    std::string clean = trim(cmd);
+    auto w = splitWords(clean);
+    if (!w.empty() && toLower(w[0]) == "load") {
+        if (w.size() > 2) {
+            return "Ошибка синтаксиса load: используйте 'load [path]'";
+        }
+        std::string path = (w.size() == 2) ? w[1] : "savegame.sav";
+        LoadCommand command(mediator_, path);
+        return command.execute();
+    }
+    return Handler::handle(cmd);
 }

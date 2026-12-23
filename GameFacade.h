@@ -16,6 +16,7 @@ public:
 
     std::string processInput(const std::string& input);
     std::shared_ptr<LoggingProxy> getLogger() const;
+    void setEngine(std::shared_ptr<GameEngine> engine);
 
     std::string createUnit(const std::string& role, int x, int y);
     std::string moveUnit(int unitId, int toX, int toY);
@@ -28,6 +29,8 @@ public:
     std::string distributeResources(const std::string& resourceName, const std::string& targetName, int amount);
     std::string produceUnit(const std::string& role, int buildingId);
     std::string getStats(const std::string& scope = "all") const;
+    std::string saveGame(const std::string& filename);
+    std::string loadGame(const std::string& filename);
 
 private:
     void initHandlers();

@@ -104,3 +104,19 @@ class HelpHandler : public Handler {
 public:
     std::string handle(const std::string& cmd) override;
 };
+
+class SaveHandler : public Handler {
+public:
+    explicit SaveHandler(GameMediator& mediator);
+    std::string handle(const std::string& cmd) override;
+private:
+    GameMediator& mediator_;
+};
+
+class LoadHandler : public Handler {
+public:
+    explicit LoadHandler(GameMediator& mediator);
+    std::string handle(const std::string& cmd) override;
+private:
+    GameMediator& mediator_;
+};

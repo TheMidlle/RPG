@@ -1,120 +1,150 @@
+#include <algorithm>
+#include <cctype>
+#include <fstream>
 #include <iostream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
-#include <windows.h>
 
-#include "GameField.h"
-#include "IteratorGF.h"
-#include "Factories.h"
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include "Base.h"
+#include "Factories.h"
+#include "Formatters.h"
+#include "GameEngine.h"
+#include "GameFacade.h"
+#include "GameField.h"
+#include "GameMediator.h"
+#include "Loggers.h"
+#include "LoggingProxy.h"
+#include "NeutralObject.h"
+#include "Renderer.h"
 #include "Terrain.h"
 #include "TerrainMap.h"
-#include "NeutralObject.h"
-#include "GameFacade.h"
 
 namespace {
-    void generateMapLayout(TerrainMap& map) {
-        const int w = map.getWidth();
-        const int h = map.getHeight();
-
-        for (int y = 0; y < h; ++y) {
-            for (int x = 0; x < w; ++x) {
-                map.setTerrain(x, y, std::make_unique<Pole>());
-            }
-        }
-
-        for (int y = 2; y <= 5; ++y) {
-            for (int x = 3; x <= 8; ++x) {
-                map.setTerrain(x, y, std::make_unique<Forest>());
-            }
-        }
+    void corruptByteInFile(const std::string& path) {
+        std::fstream file(path, std::ios::in | std::ios::out | std::ios::binary);
+        if (!file.is_open()) return;
+        file.seekg(0, std::ios::end);
+        auto size = file.tellg();
+        if (size <= 0) return;
+        auto pos = size - static_cast<std::streamoff>(1);
+        file.seekg(pos);
+        char ch = 0;
+        file.get(ch);
+        ch ^= 0x01;
+        file.seekp(pos);
+        file.put(ch);
     }
 
-    void runLoggedCommand(GameFacade& facade, const std::string& cmd) {
-        std::cout << "\n> [ВВОД] " << cmd << "\n";
-        std::string res = facade.processInput(cmd);
-        std::cout << "[ВЫВОД] " << res << "\n";
+    std::string trim(const std::string& s) {
+        size_t start = 0;
+        while (start < s.size() && std::isspace(static_cast<unsigned char>(s[start]))) ++start;
+        size_t end = s.size();
+        while (end > start && std::isspace(static_cast<unsigned char>(s[end - 1]))) --end;
+        return s.substr(start, end - start);
+    }
+
+    std::string toLower(std::string s) {
+        for (char& ch : s) {
+            ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        }
+        return s;
+    }
+
+    void syncFieldFromBase(GameField& field, const Base& base) {
+        field.clear();
+        for (const auto& u : base.getUnits()) {
+            if (u && u->isAlive()) {
+                field.addUnit(u->clone());
+            }
+        }
     }
 }
 
 int main() {
+#ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
+#endif
 
-    constexpr int MAP_W = 16;
-    constexpr int MAP_H = 10;
+    auto map = std::make_shared<TerrainMap>(5, 5);
+    map->setTerrain(2, 1, std::make_unique<Forest>());
+    map->setTerrain(3, 2, std::make_unique<Water>());
+    map->setTerrain(1, 3, std::make_unique<Swamp>());
 
-    Base base(1, 1, 100, 10, 5, 100, ResourceType::Gold, 10);
-    GameField field(MAP_W, MAP_H, 16);
-    TerrainMap terrainMap(MAP_W, MAP_H);
-    generateMapLayout(terrainMap);
+    GameField field(5, 5, 20);
+    int woodPool = 100;
 
-    int woodPool = 200;
-    GameFacade facade(field, base, terrainMap, woodPool);
+    auto base = std::make_shared<Base>(100, 0, 0);
+    GameFacade facade(field, *base, *map, woodPool);
+    auto logger = facade.getLogger();
 
-    std::cout << "=== СЦЕНАРИЙ 1: Логирование в консоль в текстовом формате ===\n";
-    runLoggedCommand(facade, "set_logger console");
-    runLoggedCommand(facade, "set_format text");
-    runLoggedCommand(facade, "create unit swordsman at 2,2");
-    runLoggedCommand(facade, "create unit wolf at 3,3");
-    runLoggedCommand(facade, "move unit 1 to 3,2");
-    runLoggedCommand(facade, "attack unit 1 target 2");
+    base->setLogger(logger);
+    map->setLogger(logger);
 
-    std::cout << "\n=== СЦЕНАРИЙ 2: Логирование в файл в формате JSON ===\n";
-    runLoggedCommand(facade, "set_logger file game_log.json");
-    runLoggedCommand(facade, "set_format json");
-    runLoggedCommand(facade, "build barracks at 5,5");
-    runLoggedCommand(facade, "research attack_upgrade");
-
-    std::cout << "\n=== СЦЕНАРИЙ 3: Отключение (null) и повторное включение логирования ===\n";
-    runLoggedCommand(facade, "set_logger null");
-    runLoggedCommand(facade, "create unit archer at 4,2");
-    runLoggedCommand(facade, "set_logger console");
-    runLoggedCommand(facade, "stats");
-
-    std::cout << "\n=== СЦЕНАРИЙ 4: Переключение форматов на лету (CSV <-> TEXT) и события ENV ===\n";
-    runLoggedCommand(facade, "set_format csv");
-    runLoggedCommand(facade, "collect unit 1 from 1");
-    terrainMap.setTerrain(7, 7, std::make_unique<Swamp>());
-
-    TreasureChest chest(3, 2, 30, &base);
-    chest.setLogger(facade.getLogger());
-    Unit* u1 = field.getUnit(3, 2);
-    if (u1) {
-        chest.interact(*u1);
+    auto initialUnit = base->createUnit("knight", 1, 1, 1);
+    if (initialUnit) {
+        field.addUnit(initialUnit->clone());
     }
 
-    runLoggedCommand(facade, "set_format text");
-    runLoggedCommand(facade, "collect unit 1 from 2");
+    std::vector<std::shared_ptr<NeutralObject>> neutrals;
+    neutrals.push_back(std::make_shared<TreasureChest>(4, 1, 25, base.get()));
+    neutrals.push_back(std::make_shared<Trap>(2, 3, 12));
+    neutrals.push_back(std::make_shared<Altar>(3, 4));
+    neutrals.push_back(std::make_shared<EnergySource>(1, 4, 20));
 
-    std::cout << "\n=== ПРОВЕРКА operator<<, parse И НЕЗАВИСИМОСТИ КОПИИ ===\n";
-    std::cout << base << "\n";
-    std::cout << chest << "\n";
-    if (u1) {
-        std::cout << *u1 << "\n";
+    auto engine = std::make_shared<GameEngine>(base, map, logger);
+    engine->setProgress({ 1, 50, 200 });
+    engine->setNeutrals(neutrals);
+    facade.setEngine(engine);
+
+    GameMediator saveMediator(engine, logger);
+    Renderer renderer(true);
+
+    const std::string savePath = "test_save.sav";
+    saveMediator.saveGame(savePath);
+
+    engine->setProgress({ 2, 10, 50 });
+    saveMediator.loadGame(savePath);
+    syncFieldFromBase(field, *base);
+    std::cout << "Restored turn: " << engine->getProgress().turn << "\n";
+
+    corruptByteInFile(savePath);
+    try {
+        saveMediator.loadGame(savePath);
+    }
+    catch (const std::exception& ex) {
+        std::cout << "Expected error on corrupted save: " << ex.what() << "\n";
     }
 
-    Base parsedBase = Base::parse("Base 2 3 150 12 8 300");
-    std::cout << "Parsed: " << parsedBase << "\n";
+    renderer.render(field, *map, engine->getNeutrals(), base.get(), "Состояние после теста");
+    renderer.printLegend();
+    std::cout << "Введите команду (help, map, save [путь], load [путь], exit):\n";
 
-    GameField fieldCopy = field;
-    if (Unit* copyUnit = fieldCopy.getUnit(3, 2)) {
-        copyUnit->move(6, 6);
-        std::cout << "Оригинал на (3,2): " << (field.getUnit(3, 2) ? "есть" : "нет")
-            << ", копия на (3,2): " << (fieldCopy.getUnit(3, 2) ? "есть" : "нет") << "\n";
-    }
-
-    std::cout << "\n=== ИНТЕРАКТИВНЫЙ РЕЖИМ (введите 'help' или 'exit') ===\n";
     std::string line;
-    while (std::cout << "\n> " && std::getline(std::cin, line)) {
-        if (line == "exit" || line == "quit") {
-            break;
-        }
-        if (line.empty()) {
+    while (true) {
+        std::cout << "> ";
+        if (!std::getline(std::cin, line)) break;
+
+        std::string clean = trim(line);
+        if (clean.empty()) continue;
+
+        std::string lower = toLower(clean);
+        if (lower == "exit" || lower == "quit") break;
+
+        if (lower == "map" || lower == "render") {
+            renderer.render(field, *map, engine->getNeutrals(), base.get(), "Текущее поле");
             continue;
         }
-        std::cout << facade.processInput(line) << "\n";
+
+        std::string result = facade.processInput(clean);
+        std::cout << result << "\n";
+        renderer.render(field, *map, engine->getNeutrals(), base.get(), "После команды");
     }
 
     return 0;

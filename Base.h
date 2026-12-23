@@ -1,70 +1,64 @@
 #pragma once
-#include "IObserver.h"
-#include "GameField.h"
-#include "Factories.h"
-#include "ILogger.h"
+
 #include <memory>
-#include <ostream>
-#include <vector>
 #include <string>
-#include <iostream>
+#include <vector>
+#include "LoggingProxy.h"
+#include "LogEvent.h"
+#include "Factories.h"
+
+class GameField;
+class Unit;
 
 enum class ResourceType {
-    Mana,   // Мертвецы
-    Gold,   // Люди
-    Meat    // Животные
+    Wood,
+    Gold,
+    Stone
 };
 
 inline std::string resourceTypeName(ResourceType type) {
     switch (type) {
-    case ResourceType::Mana: return "мана";
-    case ResourceType::Gold: return "золото";
-    case ResourceType::Meat: return "мясо";
-    default: return "ресурсы";
+    case ResourceType::Wood:  return "Wood";
+    case ResourceType::Gold:  return "Gold";
+    case ResourceType::Stone: return "Stone";
+    default:                  return "Wood";
     }
 }
 
-class Base : public IObserver {
-private:
-    int posX, posY;
-    int health;
-    int maxUnits;
-    int defenseLevel;
-    ResourceType resourceType;
-    int resources;
-    int unitCost;
-
-    std::vector<Unit*> activeUnits;
-    std::shared_ptr<ILogger> logger_;
-
+class Base {
 public:
-    Base(int x, int y, int hp, int maxU, int def, int res,
-        ResourceType resType = ResourceType::Gold, int costPerUnit = 10);
-    ~Base() override;
+    Base(int hp, int x, int y, std::shared_ptr<LoggingProxy> logger = nullptr);
+    ~Base();
 
-    void setLogger(std::shared_ptr<ILogger> logger);
+    void setLogger(std::shared_ptr<LoggingProxy> logger);
 
-    bool canCreateUnit() const;
-    Unit* createUnit(GameField& field, UnitFactory& factory, UnitRole role, int x, int y);
-    bool removeUnit(Unit* unit);
-
-    void onUnitDestroyed(Unit* unit) override;
-    void onUnitDamaged(Unit* unit, int amount) override;
-
-    void takeDamage(int dmg);
-    void addResources(int amount);
-
-    int getActiveUnitsCount() const;
-    int getMaxUnits() const;
-    int getHealth() const;
-    int getDefenseLevel() const;
-    int getResources() const;
-    ResourceType getResourceType() const;
-    int getUnitCost() const;
+    int getHp() const;
+    int getMaxHp() const;
     int getX() const;
     int getY() const;
+    bool isDestroyed() const;
 
-    static Base parse(const std::string& line);
+    ResourceType getResourceType() const;
+    int getResources() const;
+    void addResources(int amount);
+    bool spendResources(int amount);
+
+    void takeDamage(int amount);
+    void heal(int amount);
+
+    std::shared_ptr<Unit> createUnit(const std::string& role, int id, int x, int y);
+    Unit* createUnit(GameField& field, UnitFactory& factory, UnitRole role, int x, int y);
+    const std::vector<std::shared_ptr<Unit>>& getUnits() const;
+
+private:
+    int hp_;
+    int maxHp_;
+    int x_;
+    int y_;
+    ResourceType resourceType_ = ResourceType::Wood;
+    int resources_ = 0;
+    std::vector<std::shared_ptr<Unit>> units_;
+    std::shared_ptr<LoggingProxy> logger_;
+
+    void logEvent(LogLevel level, const std::string& message);
 };
-
-std::ostream& operator<<(std::ostream& os, const Base& base);

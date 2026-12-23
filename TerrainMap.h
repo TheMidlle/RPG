@@ -1,6 +1,7 @@
 #pragma once
 #include <vector>
 #include <memory>
+#include <string>
 #include <stdexcept>
 #include "Terrain.h"
 #include "TerrainProxy.h"
@@ -24,6 +25,9 @@ public:
     void setTerrain(int x, int y, std::unique_ptr<Terrain> terrain);
     TerrainProxy getTerrainAt(int x, int y, bool enableLogging = true) const;
     const Terrain* getRawTerrainAt(int x, int y) const;
+
+    std::vector<std::string> exportTiles() const;
+    void importTiles(int w, int h, const std::vector<std::string>& tiles);
 
     int getWidth() const;
     int getHeight() const;

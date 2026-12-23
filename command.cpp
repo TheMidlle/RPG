@@ -64,3 +64,13 @@ SetFormatCommand::SetFormatCommand(GameMediator& mediator, std::string formatTyp
     : mediator_(mediator), formatType_(std::move(formatType)) {
 }
 std::string SetFormatCommand::execute() { return mediator_.setLogFormat(formatType_); }
+
+SaveCommand::SaveCommand(GameMediator& mediator, std::string filename)
+    : mediator_(mediator), filename_(std::move(filename)) {
+}
+std::string SaveCommand::execute() { return mediator_.saveCommand(filename_); }
+
+LoadCommand::LoadCommand(GameMediator& mediator, std::string filename)
+    : mediator_(mediator), filename_(std::move(filename)) {
+}
+std::string LoadCommand::execute() { return mediator_.loadCommand(filename_); }

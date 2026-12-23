@@ -8,6 +8,10 @@ AttackBoostStrategy::AttackBoostStrategy(int bonus)
     : bonusDamage(std::max(0, bonus)) {
 }
 
+int AttackBoostStrategy::getValue() const {
+    return bonusDamage;
+}
+
 void AttackBoostStrategy::apply(Unit& unit) {
     unit.addTempAttackBoost(bonusDamage);
     std::cout << "[Strategy:AttackBoost] " << unit.getRole()
@@ -17,6 +21,10 @@ void AttackBoostStrategy::apply(Unit& unit) {
 
 HealthRestoreStrategy::HealthRestoreStrategy(int amount)
     : healAmount(std::max(0, amount)) {
+}
+
+int HealthRestoreStrategy::getValue() const {
+    return healAmount;
 }
 
 void HealthRestoreStrategy::apply(Unit& unit) {
@@ -30,6 +38,10 @@ DamageStrategy::DamageStrategy(int amount)
     : damageAmount(std::max(0, amount)) {
 }
 
+int DamageStrategy::getValue() const {
+    return damageAmount;
+}
+
 void DamageStrategy::apply(Unit& unit) {
     std::cout << "[Strategy:Damage] " << unit.getRole()
         << " попадает под урон " << damageAmount << "\n";
@@ -38,6 +50,10 @@ void DamageStrategy::apply(Unit& unit) {
 
 ResourceStrategy::ResourceStrategy(int amount, Base* base)
     : resourceAmount(std::max(0, amount)), targetBase(base) {
+}
+
+int ResourceStrategy::getValue() const {
+    return resourceAmount;
 }
 
 void ResourceStrategy::apply(Unit& unit) {

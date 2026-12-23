@@ -44,10 +44,15 @@ public:
 
     bool isAlive() const;
     int getId() const;
+    void setId(int newId);
     int getX() const;
     int getY() const;
     int getUnitHealth() const;
     int getUnitArmor() const;
+    int getHp() const;
+    void setHp(int hp);
+    int getAtk() const;
+    void setAtk(int atk);
 
     void attachObserver(IObserver* obs);
     void detachObserver(IObserver* obs);

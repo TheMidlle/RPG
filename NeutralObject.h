@@ -10,6 +10,8 @@ class Base;
 
 class NeutralObject {
 protected:
+    int id_ = 0;
+    bool used_ = false;
     int x = 0;
     int y = 0;
     std::shared_ptr<IInteractionStrategy> strategy;
@@ -20,6 +22,12 @@ public:
     virtual ~NeutralObject() = default;
 
     void setLogger(std::shared_ptr<ILogger> logger);
+
+    int getId() const;
+    void setId(int id);
+    std::string getType() const;
+    bool isUsed() const;
+    virtual void setUsed(bool used);
 
     virtual std::string getName() const = 0;
     virtual void interact(Unit& unit);
@@ -42,6 +50,7 @@ private:
 public:
     TreasureChest(int posX, int posY, int resources = 25, Base* base = nullptr);
     std::string getName() const override;
+    void setUsed(bool used) override;
     void interact(Unit& unit) override;
 };
 
@@ -53,11 +62,12 @@ public:
 
 class Altar : public NeutralObject {
 public:
-    Altar(int posX, int posY);
+    Altar(int posX, int posY, int defaultBoost = 5);
     std::string getName() const override;
     void interact(Unit& unit) override;
 
 private:
+    int defaultBoost_ = 5;
     std::shared_ptr<IInteractionStrategy> resolveStrategy(const Unit& unit) const;
 };
 
@@ -68,6 +78,7 @@ private:
 public:
     EnergySource(int posX, int posY, int healAmount = 20);
     std::string getName() const override;
+    void setUsed(bool isUsed) override;
     void interact(Unit& unit) override;
 };
 

@@ -15,6 +15,10 @@ std::shared_ptr<LoggingProxy> GameFacade::getLogger() const {
     return logger_;
 }
 
+void GameFacade::setEngine(std::shared_ptr<GameEngine> engine) {
+    mediator_.setEngine(std::move(engine));
+}
+
 void GameFacade::initHandlers() {
     handlers_.clear();
     handlers_.push_back(std::make_unique<CreateHandler>(mediator_));
@@ -29,6 +33,8 @@ void GameFacade::initHandlers() {
     handlers_.push_back(std::make_unique<StatsHandler>(mediator_));
     handlers_.push_back(std::make_unique<SetLoggerHandler>(mediator_));
     handlers_.push_back(std::make_unique<SetFormatHandler>(mediator_));
+    handlers_.push_back(std::make_unique<SaveHandler>(mediator_));
+    handlers_.push_back(std::make_unique<LoadHandler>(mediator_));
     handlers_.push_back(std::make_unique<HelpHandler>());
 
     firstHandler_ = handlers_.empty() ? nullptr : handlers_.front().get();
@@ -85,4 +91,12 @@ std::string GameFacade::produceUnit(const std::string& role, int buildingId) {
 
 std::string GameFacade::getStats(const std::string& scope) const {
     return mediator_.getStats(scope);
+}
+
+std::string GameFacade::saveGame(const std::string& filename) {
+    return mediator_.saveCommand(filename);
+}
+
+std::string GameFacade::loadGame(const std::string& filename) {
+    return mediator_.loadCommand(filename);
 }
